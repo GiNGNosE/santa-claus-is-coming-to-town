@@ -724,6 +724,7 @@ function flatsBlock(bx, bz, mx) {
   dumpster(bx + mx * -0.5, bz - 11);
   busStop(bx + mx * 3.5, bz + 17.6, 1);
 }
+let churchDoor = null;      // where its door stands: stepping up to it takes Santa inside
 function churchBlock(bx, bz) {
   const stone = tiled(0xb4b0aa), slate = snowify(new THREE.MeshStandardMaterial({ color: 0x3f4654, roughness: 0.9 }), 0.55, 0.9);
   box(town, 11, 7.5, 22, stone, bx + 4, 3.85, bz - 5); addCollider(bx + 4, bz - 5, 5.5, 11);
@@ -735,6 +736,7 @@ function churchBlock(bx, bz) {
   for (const s of [-1, 1]) box(town, 1.2, 2.2, 0.12, glow(0xffd890), bx + 4 + s * 1.6, 12.2, bz + 12.02);      // the belfry
   const rose = mesh(town, CYL, glow(0xffb860), bx + 4, 8.2, bz + 12.02); rose.scale.set(1.3, 0.1, 1.3); rose.rotation.x = Math.PI / 2;
   box(town, 2.4, 3.4, 0.14, lam(0x3a2418), bx + 4, 1.9, bz + 12.03);
+  churchDoor = { x: bx + 4, z: bz + 13.1 };
   box(town, 4.4, 0.3, 1.6, lam(0x8791a6), bx + 4, 0.3, bz + 12.9);
   box(town, 5.2, 1.0, 0.16, signMat('ST. NICHOLAS', '#f6e7c0', '#3a2418'), bx + 4, 1.5, bz + 17.5); for (const a of [-2.4, 2.4]) pole(bx + 4 + a, bz + 17.5, 2.0);
   for (const a of [-1.9, 1.9]) { const n = prop('lantern', 1.3); n.position.set(bx + 4 + a, 0.45, bz + 13.2); town.add(n); }
@@ -1447,6 +1449,7 @@ function reset() {
   $('busted').classList.remove('on'); $('lights').classList.remove('on');
   for (const c of police) { scene.remove(c.mesh); cars.splice(cars.indexOf(c), 1); }
   police.length = 0;
+  for (const c of cars.filter((c) => c.cheat)) { scene.remove(c.mesh); cars.splice(cars.indexOf(c), 1); }
   bustT = 0; safeT = 0; game.score = 0; game.stolen = 0; game.lastLevel = 0; game.copT = 0;
   Object.assign(game, { hp: 100, armor: 0, hitT: 0, hurtA: 0, death: null, visible: false, calmT: 0, seen: { x: 0, z: 0 } });
   if (game.home && game.home.out) scene.remove(game.home.out.fig);
@@ -2257,7 +2260,25 @@ function turboTick(c, dt, want) {
 }
 const CAR_R = 1.9;
 const CAR_W = 1.1;          // half the width of a car, with a little clearance
+// a helicopter Santa can fly (a cheat): it sits in the car list so getting in and out, the camera and the radio all work, but it moves by its own rules
+function heliFly(c, dt, thr, steer) {
+  const on = c === player.car && !c.wreck, up = on && !c.landing;
+  c.alt += ((up ? 22 : 0) - c.alt) * Math.min(1, dt * (up ? 0.9 : 1.4));
+  if (!up && c.alt < 0.06) c.alt = 0;
+  const air = c.alt > 1, fx = Math.sin(c.h), fz = Math.cos(c.h), lx = Math.cos(c.h), lz = -Math.sin(c.h);
+  let vf = c.vx * fx + c.vz * fz, vl = c.vx * lx + c.vz * lz;
+  if (air && on) { vf = clamp(vf + thr * 18 * dt, -12, 32); c.h += steer * 1.6 * dt; }
+  vf *= Math.exp(-(air ? 0.6 : 5) * dt); vl *= Math.exp(-2 * dt);
+  c.vx = fx * vf + lx * vl; c.vz = fz * vf + lz * vl;
+  c.x = clamp(c.x + c.vx * dt, -HALF - 25, HALF + 25); c.z = clamp(c.z + c.vz * dt, -HALF - 25, HALF + 25);
+  if (c.alt < 9) resolve(c, CAR_R);                      // low down, walls push it aside; higher it clears the roofs
+  c.spin = (c.spin || 0) + dt * (on || air ? 24 : 0); c.rotor.rotation.y = c.spin; c.tail.rotation.x = c.spin * 1.3;
+  c.body.rotation.x = clamp(vf * 0.012, -0.2, 0.32) * (air ? 1 : 0); c.body.rotation.z = air && on ? -steer * 0.22 : 0;
+  c.mesh.position.set(c.x, c.alt, c.z); c.mesh.rotation.y = c.h;
+  if (on && c.landing && c.alt < 0.4) { c.landing = false; use(); }      // touched down: he climbs out
+}
 function updateCar(c, dt, thr, steer) {
+  if (c.heli) { heliFly(c, dt, thr, steer); return; }
   const fx = Math.sin(c.h), fz = Math.cos(c.h), lx = Math.cos(c.h), lz = -Math.sin(c.h);
   let vf = c.vx * fx + c.vz * fz, vl = c.vx * lx + c.vz * lz;
   const top = c.boost ? c.max * 1.42 : c.max;
@@ -2309,7 +2330,7 @@ function carsCollide() {
     const a = cars[i], b = cars[j];
     let dx = b.x - a.x, dz = b.z - a.z;
     const d = Math.hypot(dx, dz), min = CAR_R * 1.8;
-    if (d >= min || d < 1e-4) continue;
+    if (d >= min || d < 1e-4 || (a.heli && a.alt > 2.5) || (b.heli && b.alt > 2.5)) continue;
     dx /= d; dz /= d;
     const ma = a.tank ? 25 : 1, mb = b.tank ? 25 : 1, wa = mb / (ma + mb), wb = ma / (ma + mb);      // a tank barely notices a car
     a.x -= dx * (min - d) * wa; a.z -= dz * (min - d) * wa; b.x += dx * (min - d) * wb; b.z += dz * (min - d) * wb;
@@ -2471,7 +2492,7 @@ function updateVictims(dt) {
 function nearestCar() {
   let best = null, bd = 5.2;
   for (const c of cars) {
-    if (c.wreck || c.tank) continue;
+    if (c.wreck || (c.tank && !c.cheat)) continue;
     const d = Math.hypot(c.x - player.x, c.z - player.z);
     if (d < bd) { bd = d; best = c; }
   }
@@ -2480,6 +2501,7 @@ function nearestCar() {
 function use() {
   if (game.mode !== 'play' || player.anim || player.climb) return;
   if (player.roof) return;
+  if (player.car && player.car.heli && player.car.alt > 0.6) { player.car.landing = !player.car.landing; return; }      // in the air: E brings it down (or cancels the landing), and he gets out once it has touched down
   if (player.car) {
     const c = player.car;
     player.car = null;
@@ -2639,6 +2661,8 @@ function delivered(h) {
 // ---------- input ----------
 const KEYMAP = { KeyW: 'up', ArrowUp: 'up', KeyS: 'down', ArrowDown: 'down', KeyA: 'left', ArrowLeft: 'left', KeyD: 'right', ArrowRight: 'right', KeyF: 'fire', ShiftLeft: 'turbo', ShiftRight: 'turbo' };
 addEventListener('keydown', (e) => {
+  if (!e.repeat && /^Key[A-Z]$/.test(e.code) && game.mode === 'play' && !game.paused) cheatKey(e.code.slice(3));
+  if (e.code === 'Escape') closeChurch();
   if (KEYMAP[e.code]) { keys[KEYMAP[e.code]] = true; e.preventDefault(); }
   else if (e.code === 'KeyE' && !e.repeat) use();
   else if (e.code === 'KeyR' && !e.repeat) nextStation();
@@ -3214,7 +3238,7 @@ function updateEnemies(dt, playing, speed) {
     pose(o.fig, moving ? 1 : 0, moving ? -0.5 : armed ? 0 : -1.4, moving ? 0.5 : armed ? 0 : -1.4);
   }
   // an unarmed officer has to keep hold of Santa for a moment; breaking away, or shooting him, stops the arrest
-  if (held && safeT <= 0 && !player.anim) { bustT += dt; if (bustT > ARREST_TIME) busted(); }
+  if (held && safeT <= 0 && !player.anim && !(player.car && player.car.heli && player.car.alt > 2)) { bustT += dt; if (bustT > ARREST_TIME) busted(); }
   else bustT = Math.max(0, bustT - dt * 1.2);
   sirenT -= dt;
   if (sirenGain) sirenGain.gain.value += ((near ? 0.2 : 0) - sirenGain.gain.value) * Math.min(1, dt * 2.5);
@@ -3279,7 +3303,7 @@ function flyBody(o, dt) {       // thrown through the air, then left lying in th
   o.fig.position.set(o.x, f.y, o.z);
 }
 function updatePeds(dt, playing, speed) {
-  const car = playing && player.car && speed > 7 ? player.car : null;
+  const car = playing && player.car && speed > 7 && !(player.car.heli && player.car.alt > 2.5) ? player.car : null;
   for (const p of peds) {
     if (p.dead) { flyBody(p, dt); continue; }
     if (p.panic > 0) {
@@ -3330,6 +3354,111 @@ function puff(x, y, z, r, g, b, up, life) {
   fxLife[i / 3] = life;
 }
 const MAX_DAMAGE = 14;       // a car takes roughly a dozen hard crashes before it catches fire
+// ---------- cheats: typed during play (the letters avoid every key the game uses), or tapped on the board inside the church ----------
+const CHEATS = [['BULL', 'レヴエルトを元の場所に戻す', cheatLambo], ['BOOM', '戦車を出す', cheatTank], ['HOHOHO', 'ヘリコプターを出す', cheatHeli]];
+let cheatBuf = '';
+function cheatKey(ch) {
+  cheatBuf = (cheatBuf + ch).slice(-12);
+  for (const c of CHEATS) if (cheatBuf.endsWith(c[0])) { cheatBuf = ''; runCheat(c); return; }
+}
+function runCheat(c) {
+  if (game.mode !== 'play' || !c[2]()) return;
+  play('pickup', 0.9); game.shake = Math.max(game.shake, 0.2);
+  toast('《CHEAT：' + c[1] + '》', 'say');
+}
+function cheatSpot(r) {                 // open ground a little ahead of Santa
+  const q = { x: player.x + Math.sin(player.h) * 10, z: player.z + Math.cos(player.h) * 10 };
+  for (let k = 0; k < 4; k++) resolve(q, r);
+  return q;
+}
+function dropCheat(test) { for (const c of cars.filter((c) => c.cheat && test(c))) { if (c === player.car) return false; scene.remove(c.mesh); cars.splice(cars.indexOf(c), 1); } return true; }
+function cheatLambo() {
+  const c = cars.find((c) => c.sport);
+  if (!c) return false;
+  Object.assign(c, { damage: 0, fuse: 0, wreck: false, emit: 0, turbo: 1, boost: false });
+  c.body.scale.z = 1; c.body.rotation.x = 0;
+  c.mesh.traverse((o) => { if (o.userData.mat) { o.material = o.userData.mat; o.userData.mat = null; } });
+  if (c !== player.car) Object.assign(c, { x: c.home.x, z: c.home.z, h: c.home.h, vx: 0, vz: 0 });      // if he is sitting in it, it is simply made new where it is
+  return true;
+}
+function cheatTank() {
+  if (!dropCheat((c) => c.tank)) return false;
+  const c = spawnTank(cheatSpot(4));
+  police.splice(police.indexOf(c), 1);
+  Object.assign(c, { police: false, cheat: true, stolen: true, h: player.h, fireT: 0, max: 15, accel: 11 });
+  return true;
+}
+function cheatHeli() {
+  if (!dropCheat((c) => c.heli)) return false;
+  const q = cheatSpot(4), g = new THREE.Group(), body = new THREE.Group(), red = lam(0xb01822), glass = lam(0x5a7fb5), grey = lam(0x2a2f3a), white = lam(0xf2f2f2);
+  mesh(body, BALL, red, 0, 0, 0).scale.set(1.3, 1.15, 2.5);
+  mesh(body, BALL, glass, 0, 0.12, 1.25).scale.set(1.02, 0.82, 1.25);
+  box(body, 1.34, 0.22, 2.6, white, 0, -0.35, -0.2);
+  box(body, 0.32, 0.32, 4.4, red, 0, 0.3, -3.7); box(body, 0.1, 1.3, 0.8, white, 0, 0.9, -5.7); box(body, 1.6, 0.08, 0.5, red, 0, 0.4, -5.6);
+  const rotor = new THREE.Group();
+  box(rotor, 9.5, 0.06, 0.42, grey, 0, 0, 0); box(rotor, 0.42, 0.06, 9.5, grey, 0, 0, 0);
+  rotor.position.y = 1.45; body.add(rotor); box(body, 0.2, 0.5, 0.2, grey, 0, 1.2, 0);
+  const tail = new THREE.Group();
+  box(tail, 0.06, 1.9, 0.18, grey, 0, 0, 0); tail.position.set(0.24, 0.9, -5.7); body.add(tail);
+  for (const sx of [-1, 1]) { box(body, 0.12, 0.12, 3.4, grey, sx * 1.05, -1.45, 0.2); for (const z of [-0.7, 1.1]) box(body, 0.08, 0.6, 0.08, grey, sx * 0.85, -1.1, z); }
+  body.position.y = 1.55; g.add(body);
+  g.traverse((o) => { if (o.isMesh) o.castShadow = true; });
+  scene.add(g);
+  const c = { mesh: g, body, door: new THREE.Group(), doorA: 0, wheels: [], S: { seatZ: 0.6, seatY: 0, roof: 2.6 }, x: q.x, z: q.z, h: player.h, vx: 0, vz: 0, home: { x: q.x, z: q.z, h: 0 },
+    occupied: false, driver: null, stolen: true, max: 32, accel: 18, heli: true, cheat: true, alt: 0, landing: false, rotor, tail, armor: 0.5 };
+  g.position.set(q.x, 0, q.z); g.rotation.y = c.h;
+  cars.push(c);
+  return true;
+}
+// in the cheat tank: the gun follows the nearest patrol car ahead (or points straight on), and the fire key sends a shell
+function tankFire(dt) {
+  const c = player.car;
+  if (!c || !c.tank || !c.cheat || game.mode !== 'play') return;
+  c.fireT = Math.max(0, (c.fireT || 0) - dt);
+  let ax = c.x + Math.sin(c.h) * 42, az = c.z + Math.cos(c.h) * 42, bd = 75;
+  for (const o of police) {
+    if (!o.police || o.wreck) continue;
+    const dx = o.x - c.x, dz = o.z - c.z, d = Math.hypot(dx, dz);
+    if (d < bd && d > 9 && Math.abs(angleLerp(c.h, Math.atan2(dx, dz), 1) - c.h) < 3 && (dx * Math.sin(c.h) + dz * Math.cos(c.h)) / d > 0.7) { bd = d; ax = o.x; az = o.z; }
+  }
+  const dx = ax - c.x, dz = az - c.z, d = Math.hypot(dx, dz);
+  c.turret.rotation.y = Math.atan2(dx, dz) - c.h;
+  if (!keys.fire || c.fireT > 0) return;
+  c.fireT = 1.6;
+  const from = new THREE.Vector3(c.x + (dx / d) * 5.5, 2.6, c.z + (dz / d) * 5.5), m = mesh(scene, BALL, lam(0x23262c), from.x, from.y, from.z);
+  m.scale.setScalar(0.3);
+  shells.push({ m, from, to: new THREE.Vector3(ax, 0.5, az), t: 0, T: Math.max(0.4, d / 60) });
+  for (let i = 0; i < 8; i++) puff(from.x, from.y, from.z, 1, 0.7, 0.3, rand(0.5, 3), 0.25);
+  play('cannon', 1, 0.8); game.shake = Math.max(game.shake, 0.35); game.crime += 1;
+}
+// ---------- the church: step up to its door and you are inside, where somebody has scratched the cheats behind the altar ----------
+let churchArmed = true;
+function churchCheck() {
+  if (!churchDoor || game.mode !== 'play' || player.car || player.anim || player.climb || player.roof) return;
+  const near = Math.abs(player.x - churchDoor.x) < 1.5 && Math.abs(player.z - churchDoor.z) < 1.3;
+  if (!near) { if (Math.hypot(player.x - churchDoor.x, player.z - churchDoor.z) > 3.5) churchArmed = true; return; }
+  if (!churchArmed || wantedLevel() >= 2) return;
+  churchArmed = false;
+  for (const k in keys) keys[k] = false;
+  game.paused = true;
+  $('church').classList.remove('hidden');
+}
+function closeChurch(cheat) {
+  if ($('church').classList.contains('hidden')) return;
+  $('church').classList.add('hidden');
+  game.paused = false;
+  if (cheat) runCheat(cheat);
+}
+$('churchOut').addEventListener('click', () => closeChurch());
+{
+  const list = $('churchCodes');
+  for (const c of CHEATS) {
+    const row = document.createElement('button');
+    row.innerHTML = '<b>' + c[0] + '</b><span>' + c[1] + '</span>';
+    row.addEventListener('click', () => closeChurch(c));
+    list.append(row);
+  }
+}
 // pulled up at the petrol station and standing still: after a moment the car is put right again, the bar filling back over about three seconds (not once it is on fire)
 let repairT = 0;
 function pumpRepair(dt) {
@@ -4123,7 +4252,7 @@ function update(dt) {
   updateEnemies(dt, playing, speed);
   updateWeapons(dt, playing);
   updatePeds(dt, playing, speed);
-  megaphone(); convo(); mutter(); morningCall(); waitingKid(); indoor(); adSeen(); chickenTalk(); copNear(); pumpRepair(dt); fastTalk(dt); if ((game.free || game.won) && !SET.cops && game.crime) game.crime = 0; updateAmbient(dt);
+  megaphone(); convo(); mutter(); morningCall(); waitingKid(); indoor(); adSeen(); chickenTalk(); copNear(); pumpRepair(dt); tankFire(dt); churchCheck(); fastTalk(dt); if ((game.free || game.won) && !SET.cops && game.crime) game.crime = 0; updateAmbient(dt);
   if (game.photo) updatePhoto(dt);
   updateDamage(dt);
 
@@ -4149,7 +4278,7 @@ function update(dt) {
   game.camX += (player.x - game.camX) * kc; game.camZ += (player.z - game.camZ) * kc;
   const camTarget = player.anim ? player.anim.car.h : player.h;
   if (!player.photo) game.camH = angleLerp(game.camH, camTarget, 1 - Math.exp(-4 * dt));      // the camera holds still for the photo, so they can turn and face it
-  const dist = player.car ? 12 + speed * 0.16 : player.anim ? 9.5 : 8.5, height = game.bust ? 9.5 : player.car ? 6 : 4.6;   // look down on the arrest so cars do not block the view
+  const dist = player.car ? 12 + speed * 0.16 : player.anim ? 9.5 : 8.5, flyAlt = player.car && player.car.heli ? player.car.alt : 0, height = (game.bust ? 9.5 : player.car ? 6 : 4.6) + flyAlt * 0.95;   // look down on the arrest so cars do not block the view
   const sx = Math.sin(game.camH), sz = Math.cos(game.camH);
   game.shake *= Math.exp(-6 * dt);
   game.quake = (game.quake || 0) * Math.exp(-2.4 * dt);
@@ -4169,7 +4298,7 @@ function update(dt) {
     game.camT += (t - game.camT) * Math.min(1, dt * (t < game.camT ? 25 : 3));
     camera.position.set(game.camX + (cx - game.camX) * game.camT, camera.position.y + (1 - game.camT) * 3.2, game.camZ + (cz - game.camZ) * game.camT);
   } else game.camT = 1;
-  camera.lookAt(game.camX + sx * 5, 1.5 + player.y * 0.85, game.camZ + sz * 5);
+  camera.lookAt(game.camX + sx * 5, 1.5 + player.y * 0.85 + flyAlt * 0.8, game.camZ + sz * 5);
   if (game.quake > 0.02) camera.rotateZ(rand(-1, 1) * game.quake * 0.045);
   if (game.freeCam) { camera.position.copy(game.freeCam.pos); camera.lookAt(game.freeCam.at); }   // debugging: hold a fixed view
 
@@ -4350,4 +4479,4 @@ requestAnimationFrame(frame);
 // for debugging in the console
 $('start').disabled = false;
 $('start').textContent = 'START';
-window.__g = { explode, MAX_DAMAGE, chickenSpot: () => chickenSpot, lineCh, screams, adSpots, camera, usedLines, vox, santaLine, santaSays, santaSound, santaCh, grunt, chat, hitCry, peds, amb, VOX, cry, mutter, freeRoam, missionDone, delivered, openMenu, roofs, pumps, caches, colliders, makeFigure, figures, santa, STOUT_POSE, album, snapPhoto, startPhoto, startDawn, hurt, busted, gunModel, makeCar, held, medkits, MODELS, rockets, draw, isFancy: () => fancy, peds, addDamage, pickups, tracers, WEAPONS, game, player, cars, houses, victims, police, keys, use, throwPresent, start, update, renderer, scene, camera };
+window.__g = { explode, CHEATS, runCheat, churchDoor: () => churchDoor, MAX_DAMAGE, chickenSpot: () => chickenSpot, lineCh, screams, adSpots, camera, usedLines, vox, santaLine, santaSays, santaSound, santaCh, grunt, chat, hitCry, peds, amb, VOX, cry, mutter, freeRoam, missionDone, delivered, openMenu, roofs, pumps, caches, colliders, makeFigure, figures, santa, STOUT_POSE, album, snapPhoto, startPhoto, startDawn, hurt, busted, gunModel, makeCar, held, medkits, MODELS, rockets, draw, isFancy: () => fancy, peds, addDamage, pickups, tracers, WEAPONS, game, player, cars, houses, victims, police, keys, use, throwPresent, start, update, renderer, scene, camera };
