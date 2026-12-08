@@ -1470,6 +1470,7 @@ function reset() {
   for (const o of officers) scene.remove(o.fig);
   officers.length = 0;
   clearWeapons();
+  player.jy = 0; player.jv = 0;
   for (const c of cars) {
     Object.assign(c, { damage: 0, fuse: 0, wreck: false, emit: 0, panicT: 0, ai: null });
     if (c.route0) { c.prev = c.route0.prev; c.node = c.route0.node; }
@@ -2532,8 +2533,16 @@ function roofAt(h, x, z) {           // null where there is no roof under the po
 function roofY(h, x, z) { return roofAt(h, x, z) ?? h.eave; }
 const nearChimney = (h) => Math.hypot(player.x - h.chimney.x, player.z - h.chimney.z) < 3.6;
 // Space: beside a wall, climb it; on the target's roof by the chimney, drop the present in
+// once the deliveries are done, Space is a jump wherever he stands (next to a wall it still takes him up onto the roof)
+function jump() {
+  if (player.jy > 0 || player.jv > 0) return;
+  player.jv = 8.6; sfx.toss(); heave();
+}
 function throwPresent() {
   if (game.mode !== 'play' || player.anim || player.climb) return;
+  const done = game.free || game.won;
+  if (done && player.jy > 0) return;
+  if (player.roof && done) { jump(); return; }
   if (player.roof) {
     const h = player.roof;
     if (h !== game.target) { toast('この家ではない', 'bad'); sfx.no(); return; }
@@ -2541,10 +2550,12 @@ function throwPresent() {
     player.climb = { mode: 'drop', house: h, t: 0, gift: null };
     return;
   }
+  if (player.car && done) return;
   if (player.car) { toast(gapTo(game.target) < 14 ? '車を降りて壁へ' : '届け先はまだ先', 'bad'); sfx.no(); return; }
   // any house can be climbed, the nearest wall wins
   let h = null, best = 6.5, tall = false;
   for (const o of roofs) { const g = gapTo(o); if (g >= best) continue; if (o.flat > 6.2 && !o.ladder) { tall = true; continue; } best = g; h = o; }
+  if (!h && done) { jump(); return; }
   if (!h) { toast(tall ? '高すぎる — 低い屋根から伝って登れ' : '壁まで近づけ', 'bad'); sfx.no(); return; }
   const wx = clamp(player.x, h.x - h.w / 2 - 0.55, h.x + h.w / 2 + 0.55), wz = clamp(player.z, h.z - h.d / 2 - 0.55, h.z + h.d / 2 + 0.55);
   let rx = clamp(wx, h.x - h.w / 2 + 1.4, h.x + h.w / 2 - 1.4), rz = clamp(wz, h.z - h.d / 2 + 1.4, h.z + h.d / 2 - 1.4);
@@ -4236,7 +4247,12 @@ function update(dt) {
         }
       }
     }
-    santa.position.set(player.x, player.y + (v ? Math.abs(Math.sin(player.walk)) * 0.12 : 0), player.z);
+    if (player.jv || player.jy > 0) {      // in the air
+      player.jy = (player.jy || 0) + player.jv * dt; player.jv -= 22 * dt;
+      if (player.jy <= 0) { player.jy = 0; player.jv = 0; sfx.bump(); puff(player.x, player.y + 0.1, player.z, 1, 1, 1, 1.5, 0.4); }
+      else pose(santa, -0.5, 2.6, -0.9);
+    }
+    santa.position.set(player.x, player.y + (player.jy || 0) + (v && !player.jy ? Math.abs(Math.sin(player.walk)) * 0.12 : 0), player.z);
     santa.rotation.set(0, player.h, 0);
   }
   updateVictims(dt);
