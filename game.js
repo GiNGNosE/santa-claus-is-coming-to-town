@@ -724,7 +724,18 @@ function flatsBlock(bx, bz, mx) {
   dumpster(bx + mx * -0.5, bz - 11);
   busStop(bx + mx * 3.5, bz + 17.6, 1);
 }
-let churchDoor = null;      // where its door stands: stepping up to it takes Santa inside
+// the code on the back wall of the church: it opens a page outside the game, and what is written there leads to a cheat the church does not list
+const QR_ROWS = '111111100010001101110001001111111/100000100100010110111001101000001/101110101001000100011001001011101/101110100100101000110010001011101/101110100100111101110011101011101/100000100011111111111101101000001/111111101010101010101010101111111/000000001001010001111110100000000/111011111000111011011101111000100/011110001101100010000000111001001/010011101011110000100100011101011/001101000110110011100101000101010/101000101011010111000101101101001/000110010011000000001110111001101/100110110000001011000000110100011/100111001001010011010100111011010/110000110010110111011101111000011/000101010011111011001100011000101/001110111011100001000010111001011/010101010010110011111110001011010/110000100111010001111110111000011/001101001111000010000000111000101/101011101110000000000000000101011/011111001001011011100111100000010/101001111010110111000100111110000/000000001001100011101100100010011/111111101011100010000111101011011/100000101110110111011110100010011/101110101111001001000100111110001/101110100101000010001001000111110/101110101010010001000000010111111/100000101111000111110101100110010/111111101000100111101101101100011'.split('/');
+const QR_SIZE = 0.6;
+function qrMat() {
+  const n = QR_ROWS.length, q = 4, k = 12, c = document.createElement('canvas'); c.width = c.height = (n + q * 2) * k;
+  const g = c.getContext('2d');
+  g.fillStyle = '#ffffff'; g.fillRect(0, 0, c.width, c.height); g.fillStyle = '#000000';
+  for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) if (QR_ROWS[y][x] === '1') g.fillRect((x + q) * k, (y + q) * k, k, k);
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.magFilter = THREE.NearestFilter; t.anisotropy = 8;
+  return new THREE.MeshBasicMaterial({ map: t, color: 0xb9b9b9, fog: false, toneMapped: false });      // dull, so it does not catch the eye from across the street
+}
+let churchDoor = null, qrSpot = null;      // where its door stands: stepping up to it takes Santa inside
 function churchBlock(bx, bz) {
   const stone = tiled(0xb4b0aa), slate = snowify(new THREE.MeshStandardMaterial({ color: 0x3f4654, roughness: 0.9 }), 0.55, 0.9);
   box(town, 11, 7.5, 22, stone, bx + 4, 3.85, bz - 5); addCollider(bx + 4, bz - 5, 5.5, 11);
@@ -737,6 +748,7 @@ function churchBlock(bx, bz) {
   const rose = mesh(town, CYL, glow(0xffb860), bx + 4, 8.2, bz + 12.02); rose.scale.set(1.3, 0.1, 1.3); rose.rotation.x = Math.PI / 2;
   box(town, 2.4, 3.4, 0.14, lam(0x3a2418), bx + 4, 1.9, bz + 12.03);
   churchDoor = { x: bx + 4, z: bz + 13.1 };
+  { const m = new THREE.Mesh(new THREE.PlaneGeometry(QR_SIZE, QR_SIZE), qrMat()); m.position.set(bx + 8.3, 1.0, bz - 16.06); m.rotation.y = Math.PI; scene.add(m); qrSpot = { x: bx + 8.3, z: bz - 16 }; }      // a small sticker low in the corner of the back wall
   box(town, 4.4, 0.3, 1.6, lam(0x8791a6), bx + 4, 0.3, bz + 12.9);
   box(town, 5.2, 1.0, 0.16, signMat('ST. NICHOLAS', '#f6e7c0', '#3a2418'), bx + 4, 1.5, bz + 17.5); for (const a of [-2.4, 2.4]) pole(bx + 4 + a, bz + 17.5, 2.0);
   for (const a of [-1.9, 1.9]) { const n = prop('lantern', 1.3); n.position.set(bx + 4 + a, 0.45, bz + 13.2); town.add(n); }
@@ -2273,7 +2285,9 @@ function heliFly(c, dt, thr, steer) {
   c.vx = fx * vf + lx * vl; c.vz = fz * vf + lz * vl;
   c.x = clamp(c.x + c.vx * dt, -HALF - 25, HALF + 25); c.z = clamp(c.z + c.vz * dt, -HALF - 25, HALF + 25);
   if (c.alt < 9) resolve(c, CAR_R);                      // low down, walls push it aside; higher it clears the roofs
-  c.spin = (c.spin || 0) + dt * (on || air ? 24 : 0); c.rotor.rotation.y = c.spin; c.tail.rotation.x = c.spin * 1.3;
+  c.spin = (c.spin || 0) + dt * (on || air ? 24 : 0);
+  if (c.rotor) { c.rotor.rotation.y = c.spin; c.tail.rotation.x = c.spin * 1.3; }
+  if (c.mixers) for (const m of c.mixers) m.update(dt * (on || air ? 1.6 : 0.4));
   c.body.rotation.x = clamp(vf * 0.012, -0.2, 0.32) * (air ? 1 : 0); c.body.rotation.z = air && on ? -steer * 0.22 : 0;
   c.mesh.position.set(c.x, c.alt, c.z); c.mesh.rotation.y = c.h;
   if (on && c.landing && c.alt < 0.4) { c.landing = false; use(); }      // touched down: he climbs out
@@ -3370,8 +3384,31 @@ const CHEATS = [['BULL', 'レヴエルトを元の場所に戻す', cheatLambo],
 let cheatBuf = '';
 function cheatKey(ch) {
   cheatBuf = (cheatBuf + ch).slice(-12);
-  for (const c of CHEATS) if (cheatBuf.endsWith(c[0])) { cheatBuf = ''; runCheat(c); return; }
+  for (const c of CHEATS.concat(SECRET)) if (cheatBuf.endsWith(c[0])) { cheatBuf = ''; runCheat(c); return; }
 }
+function cheatSleigh() {
+  if (!dropCheat((c) => c.sleigh)) return false;
+  const q = cheatSpot(4), g = new THREE.Group(), body = new THREE.Group();
+  const s = prop('sleigh', 4.4, 'x'); s.rotation.y = SLEIGH_FACE; body.add(s);
+  const bb = new THREE.Box3().setFromObject(MODELS.elk), k = 2.05 / (bb.max.y - bb.min.y), mixers = [];
+  const clip = Object.keys(CLIPS_ELK).find((n) => /gallop|run/i.test(n)) || Object.keys(CLIPS_ELK).find((n) => /trot|walk/i.test(n)) || Object.keys(CLIPS_ELK)[0];
+  for (const [x, z] of [[-0.8, 3.6], [0.8, 3.6], [-0.8, 6.0], [0.8, 6.0]]) {
+    const m = cloneSkinned(MODELS.elk); m.scale.setScalar(k); m.position.set(x, -bb.min.y * k, z);
+    m.traverse((o) => { if (o.isMesh) { o.castShadow = true; o.frustumCulled = false; } });
+    body.add(m);
+    const mx = new THREE.AnimationMixer(m), a = mx.clipAction(CLIPS_ELK[clip]); a.play(); a.time = x + z; mixers.push(mx);
+  }
+  for (const x of [-0.8, 0.8]) box(body, 0.04, 0.04, 5.2, lam(0x5a3a1c), x, 1.25, 3.6);      // the traces
+  s.traverse((o) => { if (o.isMesh) o.castShadow = true; });
+  g.add(body); scene.add(g);
+  const c = { mesh: g, body, door: new THREE.Group(), doorA: 0, wheels: [], S: { seatZ: 0, seatY: 0, roof: 2 }, x: q.x, z: q.z, h: player.h, vx: 0, vz: 0, home: { x: q.x, z: q.z, h: 0 },
+    occupied: false, driver: null, stolen: true, max: 32, accel: 18, heli: true, sleigh: true, cheat: true, alt: 0, landing: false, mixers, armor: 0.3 };
+  g.position.set(q.x, 0, q.z); g.rotation.y = c.h;
+  cars.push(c);
+  return true;
+}
+const SLEIGH_FACE = -Math.PI / 2, SLEIGH_SEAT = 0.45;                // which way the sleigh model points
+const SECRET = [['NICK', 'ソリで空を飛ぶ', cheatSleigh]];      // not on the board in the church: the code on its back wall leads here
 function runCheat(c) {
   if (game.mode !== 'play' || !c[2]()) return;
   play('pickup', 0.9); game.shake = Math.max(game.shake, 0.2);
@@ -3400,7 +3437,7 @@ function cheatTank() {
   return true;
 }
 function cheatHeli() {
-  if (!dropCheat((c) => c.heli)) return false;
+  if (!dropCheat((c) => c.heli && !c.sleigh)) return false;
   const q = cheatSpot(4), g = new THREE.Group(), body = new THREE.Group(), red = lam(0xb01822), glass = lam(0x5a7fb5), grey = lam(0x2a2f3a), white = lam(0xf2f2f2);
   mesh(body, BALL, red, 0, 0, 0).scale.set(1.3, 1.15, 2.5);
   mesh(body, BALL, glass, 0, 0.12, 1.25).scale.set(1.02, 0.82, 1.25);
@@ -4221,6 +4258,7 @@ function update(dt) {
     player.x = c.x; player.z = c.z; player.h = c.h;
     speed = Math.hypot(c.vx, c.vz);
     seatFigure(santa, c);
+    if (c.sleigh) { santa.visible = true; santa.scale.setScalar(1); santa.position.set(c.x, c.alt + SLEIGH_SEAT, c.z); }      // an open sleigh: he is seen driving it
     santa.userData.arms[0].rotation.x = -1.2 + steer * 0.4; santa.userData.arms[1].rotation.x = -1.2 - steer * 0.4;
   } else {
     player.h += steer * 3.0 * dt;
@@ -4294,7 +4332,11 @@ function update(dt) {
   game.camX += (player.x - game.camX) * kc; game.camZ += (player.z - game.camZ) * kc;
   const camTarget = player.anim ? player.anim.car.h : player.h;
   if (!player.photo) game.camH = angleLerp(game.camH, camTarget, 1 - Math.exp(-4 * dt));      // the camera holds still for the photo, so they can turn and face it
-  const dist = player.car ? 12 + speed * 0.16 : player.anim ? 9.5 : 8.5, flyAlt = player.car && player.car.heli ? player.car.alt : 0, height = (game.bust ? 9.5 : player.car ? 6 : 4.6) + flyAlt * 0.95;   // look down on the arrest so cars do not block the view
+  // standing right by the sticker on the back of the church, the camera leans in until it can be read
+  const qrNear = qrSpot && !player.car && !player.roof && game.mode === 'play' && Math.hypot(player.x - qrSpot.x, player.z - qrSpot.z) < 2.6;
+  game.qrZoom = (game.qrZoom || 0) + ((qrNear ? 1 : 0) - (game.qrZoom || 0)) * Math.min(1, dt * 2.5);
+  const qz = game.qrZoom;
+  const dist = (player.car ? 12 + speed * 0.16 : player.anim ? 9.5 : 8.5) * (1 - qz * 0.62), flyAlt = player.car && player.car.heli ? player.car.alt : 0, height = ((game.bust ? 9.5 : player.car ? 6 : 4.6) + flyAlt * 0.95) * (1 - qz * 0.5);   // look down on the arrest so cars do not block the view
   const sx = Math.sin(game.camH), sz = Math.cos(game.camH);
   game.shake *= Math.exp(-6 * dt);
   game.quake = (game.quake || 0) * Math.exp(-2.4 * dt);
@@ -4495,4 +4537,4 @@ requestAnimationFrame(frame);
 // for debugging in the console
 $('start').disabled = false;
 $('start').textContent = 'START';
-window.__g = { explode, CHEATS, runCheat, churchDoor: () => churchDoor, MAX_DAMAGE, chickenSpot: () => chickenSpot, lineCh, screams, adSpots, camera, usedLines, vox, santaLine, santaSays, santaSound, santaCh, grunt, chat, hitCry, peds, amb, VOX, cry, mutter, freeRoam, missionDone, delivered, openMenu, roofs, pumps, caches, colliders, makeFigure, figures, santa, STOUT_POSE, album, snapPhoto, startPhoto, startDawn, hurt, busted, gunModel, makeCar, held, medkits, MODELS, rockets, draw, isFancy: () => fancy, peds, addDamage, pickups, tracers, WEAPONS, game, player, cars, houses, victims, police, keys, use, throwPresent, start, update, renderer, scene, camera };
+window.__g = { explode, CHEATS, runCheat, churchDoor: () => churchDoor, qrSpot: () => qrSpot, CLIPS_ELK, MAX_DAMAGE, chickenSpot: () => chickenSpot, lineCh, screams, adSpots, camera, usedLines, vox, santaLine, santaSays, santaSound, santaCh, grunt, chat, hitCry, peds, amb, VOX, cry, mutter, freeRoam, missionDone, delivered, openMenu, roofs, pumps, caches, colliders, makeFigure, figures, santa, STOUT_POSE, album, snapPhoto, startPhoto, startDawn, hurt, busted, gunModel, makeCar, held, medkits, MODELS, rockets, draw, isFancy: () => fancy, peds, addDamage, pickups, tracers, WEAPONS, game, player, cars, houses, victims, police, keys, use, throwPresent, start, update, renderer, scene, camera };
