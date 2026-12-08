@@ -757,6 +757,7 @@ const _qy = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), 
 // arm rotations found by search on this skeleton (hand ahead of the shoulder, above it, or ahead and low); the left arm is the mirror image
 const _AIM = [0.283, 0.707, -0.484, 0.431], _UP = [-0.065, -0.512, 0.825, 0.231], _LOW = [-0.501, -0.865, -0.002, -0.004], _STRAIGHT = [0, 0, 0, 1];
 const _mir = (q) => [q[0], -q[1], -q[2], q[3]];
+const _FIST = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(1, 0, 0), 1.2);
 const _GRIP_ARM = [-0.174, 0.165, -0.961, -0.141], _GRIP_FORE = [0, 0, 0.932, 0.362];      // left hand up at the left shoulder, on the sack's neck
 const STOUT_POSE = {                  // { state: { BoneName: [x, y, z, w] } }
   Idle_Gun: { RightArm: _AIM, RightForeArm: _STRAIGHT },
@@ -770,7 +771,12 @@ function stoutPose(f, dt) {
   const standing = !(st === 'Walk' || st === 'Run' || st === 'Run_Shoot' || st === 'Wave');
   if (standing && b.Hips && (u.stout || u.rig.square)) b.Hips.quaternion.premultiply(_qy);      // the standing loop is turned to one side: square the figure up
   const P = STOUT_POSE[st === 'Idle_Gun_Shoot' || st === 'Run_Shoot' ? 'Idle_Gun' : st];
-  if (u.stout && !(P && P.LeftArm) && st !== 'Wave' && st !== 'Death') { b.LeftArm.quaternion.fromArray(_GRIP_ARM); b.LeftForeArm.quaternion.fromArray(_GRIP_FORE); }      // the left hand keeps hold of the neck of the sack
+  if (u.stout && !(P && P.LeftArm) && st !== 'Wave' && st !== 'Death') {
+    b.LeftArm.quaternion.fromArray(_GRIP_ARM); b.LeftForeArm.quaternion.fromArray(_GRIP_FORE);
+    // and the fingers close into a fist around it, instead of lying open on the cloth
+    if (!u.grip) u.grip = Object.keys(b).filter((k) => /^LeftHand(Index|Middle|Ring|Pinky)[123]$/.test(k)).map((k) => [b[k], b[k].quaternion.clone().multiply(_FIST)]);
+    for (const [bn, q] of u.grip) bn.quaternion.copy(q);
+  }      // the left hand keeps hold of the neck of the sack
   if (P) for (const n in P) if (b[n]) b[n].quaternion.fromArray(P[n]);
   // falling: no clip for it, so the whole body is laid down
   if (u.rig && u.rig.death) return;       // this one has a real falling animation
