@@ -789,17 +789,22 @@ function gasBlock(bx, bz) {
   for (let k = 0; k < 3; k++) mesh(town, TORUS, lam(0x16161a), bx - 3.4, 0.45 + k * 0.28, bz - 13).rotation.x = Math.PI / 2;      // old tyres
   lampPost(bx + 17, bz - 16);
 }
+let sniperBox = null;
 function waterTower(x, z) {
   for (const a of [-1.9, 1.9]) for (const b of [-1.9, 1.9]) box(town, 0.3, 9.2, 0.3, STEEL, x + a, 4.8, z + b);
   for (const y of [3.2, 6.4]) { box(town, 4.1, 0.14, 0.14, STEEL, x, y, z - 1.9); box(town, 4.1, 0.14, 0.14, STEEL, x, y, z + 1.9); box(town, 0.14, 0.14, 4.1, STEEL, x - 1.9, y, z); box(town, 0.14, 0.14, 4.1, STEEL, x + 1.9, y, z); }
   mesh(town, CYL, lam(0xc9d2dc), x, 11.3, z).scale.set(3, 4.2, 3);
   mesh(town, CYL, SNOWTOP, x, 13.47, z).scale.set(3.05, 0.14, 3.05);
   box(town, 3.8, 1.2, 0.1, signMat('NOEL FALLS', '#ffffff', '#23408c'), x, 11.4, z + 2.98);
-  box(town, 0.5, 13, 0.08, TRIM, x + 1.9, 6.8, z + 2.1); for (let k = 0; k < 20; k++) box(town, 0.5, 0.06, 0.12, STEEL, x + 1.9, 0.8 + k * 0.62, z + 2.14);      // the ladder
   box(town, 0.1, 1.6, 0.1, TRIM, x, 14.3, z); mesh(town, BALL, glow(0xff3030), x, 15.2, z).scale.setScalar(0.22);
   addCollider(x, z, 2.2, 2.2);
-  const r = { x, z, w: 4.6, d: 4.6, eave: 13.55, flat: 13.55, home: false, bld: true, ladder: true };
-  roofs.push(r); makeCache(r, 0.9, -0.6);
+  const r = { x, z, w: 4.6, d: 4.6, eave: 13.55, flat: 13.55, home: false, bld: true };      // no ladder: there is no way up on foot
+  roofs.push(r);
+  {                                    // a present on top, like any other from below: the rifle is inside, for whoever comes by air
+    const g = prop('present-b-cube', 1.0);
+    g.position.set(x + 0.9, r.flat, z - 0.6); scene.add(g);
+    sniperBox = { x: x + 0.9, z: z - 0.6, y: r.flat, g, taken: false };
+  }
 }
 // in the car park: a ramp and, a gap beyond it, a steel deck too high to climb. Only a car going fast enough off the ramp gets up there, and that takes the sports car.
 let RAMP = null, DECK = null;
@@ -2293,7 +2298,7 @@ function gunIcon(type) {
   cx.putImageData(im, 0, 0);
   return (gunIcons[type] = cv.toDataURL());
 }
-const GUN_SOUND = { pistol: ['shot_pistol', 0.55, 1], smg: ['shot_smg', 0.45, 1], shotgun: ['shot_shotgun', 0.9, 1], ak: ['shot_ak', 0.65, 1], minigun: ['shot_smg', 0.32, 1.3] };
+const GUN_SOUND = { pistol: ['shot_pistol', 0.55, 1], smg: ['shot_smg', 0.45, 1], shotgun: ['shot_shotgun', 0.9, 1], ak: ['shot_ak', 0.65, 1], minigun: ['shot_smg', 0.32, 1.3], sniper: ['shot_shotgun', 1, 0.62] };
 
 // ---------- physics ----------
 // pushes a circle out of every box it overlaps; returns the last contact normal or null
@@ -2749,6 +2754,7 @@ const KEYMAP = { KeyW: 'up', ArrowUp: 'up', KeyS: 'down', ArrowDown: 'down', Key
 addEventListener('keydown', (e) => {
   if (!e.repeat && /^Key[A-Z]$/.test(e.code) && game.mode === 'play' && !game.paused) cheatKey(e.code.slice(3));
   if (e.code === 'Escape' && !($('church').classList.contains('hidden') && $('qrView').classList.contains('hidden'))) { closeChurch(); qrView(false); escAt = performance.now(); }      // Esc puts the church or the tag away, and that press does not also open the settings
+  if (e.code === 'KeyV' && !e.repeat) setScope(!scope.on);
   if (e.code === 'KeyZ' && !e.repeat) qrView($('qrView').classList.contains('hidden'));
   if (KEYMAP[e.code]) { keys[KEYMAP[e.code]] = true; e.preventDefault(); }
   else if (e.code === 'KeyE' && !e.repeat) use();
@@ -3775,6 +3781,7 @@ const WEAPONS = {
   ak: { name: 'AK-47', ammo: 60, rate: 0.1, dmg: 1.2, pellets: 1, spread: 0.025, range: 80, color: 0xd8a040, len: 1.0, hz: 150, w: 2 },
   minigun: { name: 'M134 Minigun', ammo: 250, rate: 0.03, dmg: 0.7, pellets: 1, spread: 0.06, range: 70, color: 0xb070ff, len: 1.15, hz: 180, w: 1 },
   rpg: { name: 'RPG-7', ammo: 3, rate: 1.0, rocket: true, color: 0xff4a4a, len: 1.3, hz: 60, w: 1 },
+  sniper: { name: 'M24 Sniper', ammo: 10, rate: 1.3, dmg: 8, pellets: 1, spread: 0.004, range: 130, color: 0x7fffd4, len: 1.3, hz: 80, w: 0, scope: true },      // never in a crate: only from the top of the water tower
 };
 const WEAPON_POOL = Object.keys(WEAPONS).flatMap((k) => Array(WEAPONS[k].w).fill(k));
 const PICKUP_N = 4;
@@ -3820,6 +3827,10 @@ function gunModel(type) {
   } else if (type === 'minigun') {
     for (let i = 0; i < 6; i++) tube(0.028, 0.95, metal, 0.42, 0.06 + Math.cos(i * 1.047) * 0.075, Math.sin(i * 1.047) * 0.075);
     tube(0.11, 0.06, dark, 0.8, 0.06); tube(0.11, 0.06, dark, 0.3, 0.06); b(0.5, 0.3, 0.26, dark, -0.25, 0.06); b(0.08, 0.26, 0.08, dark, -0.3, -0.2); b(0.3, 0.06, 0.06, dark, -0.1, 0.27);
+  } else if (type === 'sniper') {
+    tube(0.022, 0.95, dark, 0.62, 0.1); b(0.62, 0.11, 0.08, olive, 0, 0.08); b(0.5, 0.13, 0.08, olive, -0.5, 0.02, 0.14); b(0.07, 0.18, 0.06, dark, -0.12, -0.08, 0.3);
+    tube(0.05, 0.42, dark, 0.02, 0.23); tube(0.065, 0.08, dark, 0.26, 0.23); tube(0.065, 0.08, dark, -0.22, 0.23); b(0.05, 0.08, 0.04, dark, 0.12, 0.16); b(0.05, 0.08, 0.04, dark, -0.1, 0.16);
+    b(0.03, 0.2, 0.03, dark, 0.52, -0.04, 0.5); b(0.03, 0.2, 0.03, dark, 0.52, -0.04, -0.5);
   } else {
     tube(0.055, 1.15, olive, 0, 0.08); tube(0.09, 0.22, wood, -0.2, 0.08);
     const head = mesh(g, CONE, olive, 0.78, 0.08, 0); head.rotation.z = -Math.PI / 2; head.scale.set(0.13, 0.42, 0.13);
@@ -3927,7 +3938,8 @@ function shoot() {
   const ox = player.x + Math.sin(base) * reach, oz = player.z + Math.cos(base) * reach, aim = lock ? Math.atan2(lock.x - ox, lock.z - oz) : base;
   const people = peds.concat(victims, officers).filter((o) => !o.dead);
   game.aimH = aim;
-  if (lock && lock.kind === 'heli' && !W.rocket) {          // shooting up at the helicopter: rounds go to it directly
+  if (scope.on) scopeShot(W);
+  else if (lock && lock.kind === 'heli' && !W.rocket) {          // shooting up at the helicopter: rounds go to it directly
     for (let n = 0; n < W.pellets; n++) {
       const hitIt = Math.random() < 0.75;
       const to = new THREE.Vector3(heli.x + (hitIt ? rand(-0.8, 0.8) : rand(-5, 5)), heli.y + (hitIt ? 0 : rand(-3, 3)), heli.z + (hitIt ? rand(-0.8, 0.8) : rand(-5, 5)));
@@ -4057,9 +4069,94 @@ function clearWeapons() {
   for (const sh of logoShows) { scene.remove(sh.trail); if (sh.pts) scene.remove(sh.pts); }
   logoShows.length = 0; usedCheats.clear();
   player.weapon = null; player.arsenal = [];
+  setScope(false); if (sniperBox) { sniperBox.taken = false; sniperBox.g.visible = true; }
   for (let i = 0; i < PICKUP_N; i++) makePickup();
 }
+// the present on the water tower: the helicopter (or the sleigh) passing close over it takes what is inside
+function sniperPickup(dt, playing) {
+  const b = sniperBox;
+  if (!b || b.taken) return;
+  b.g.rotation.y += dt * 1.2;
+  const c = player.car;
+  if (!playing || !c || !c.heli || c.alt < b.y - 4 || Math.hypot(c.x - b.x, c.z - b.z) > 7) return;
+  b.taken = true; b.g.visible = false;
+  const w = WEAPONS.sniper;
+  let have = player.arsenal.find((a) => a.type === 'sniper');
+  if (have) have.ammo += w.ammo; else { have = { type: 'sniper', ammo: w.ammo, cd: 0 }; player.arsenal.push(have); }
+  player.weapon = have;
+  fireworks(b.x, b.y + 3, b.z); play('pickup', 0.9); pop('weapon');
+  toast(w.name, 'good');
+  const t = $('teaser'); t.classList.remove('on'); void t.offsetWidth; t.classList.add('on');      // and word of what is coming
+}
+// the scope: with the rifle out and on foot, the right mouse button (held) or V puts his eye to it. The pointer then turns the view, and the shot goes where the cross is.
+const scope = { on: false, yaw: 0, pitch: 0 };
+const _sd = new THREE.Vector3(), _so = new THREE.Vector3();
+const canScope = () => game.mode === 'play' && !game.paused && player.weapon && player.weapon.type === 'sniper' && !player.car && !player.anim && !player.climb;
+function setScope(on) {
+  on = !!on && canScope();
+  if (on === scope.on) return;
+  scope.on = on;
+  $('scope').classList.toggle('on', on);
+  if (on) {
+    scope.yaw = game.lock ? Math.atan2(game.lock.x - player.x, game.lock.z - player.z) : player.h; scope.pitch = game.lock ? Math.atan2(game.lock.y - (player.y + 1.75), game.lock.d) : 0;
+    try { const pr = canvas.requestPointerLock && canvas.requestPointerLock(); if (pr && pr.catch) pr.catch(() => {}); } catch (e) {}
+  } else {
+    if (document.pointerLockElement === canvas) document.exitPointerLock();
+    camera.fov = 58; camera.updateProjectionMatrix();
+  }
+}
+canvas.addEventListener('mousedown', (e) => { if (e.button === 2) setScope(true); });
+addEventListener('mouseup', (e) => { if (e.button === 2) setScope(false); });
+canvas.addEventListener('contextmenu', (e) => { if (game.mode === 'play') e.preventDefault(); });
+addEventListener('mousemove', (e) => { if (scope.on && document.pointerLockElement === canvas) { scope.yaw -= e.movementX * 0.00045; scope.pitch = clamp(scope.pitch - e.movementY * 0.00045, -1.2, 0.9); } });
+function scopeTick(dt) {
+  if (scope.on && !canScope()) setScope(false);
+  $('scopeHint').classList.toggle('on', !scope.on && canScope() && !MOBILE);
+  if (!scope.on) return;
+  const kx = (keys.left ? 1 : 0) - (keys.right ? 1 : 0), ky = (keys.up ? 1 : 0) - (keys.down ? 1 : 0);      // the keys turn it too, slowly
+  let mx = 0, my = 0;
+  if (document.pointerLockElement !== canvas && mouse.used) { mx = Math.abs(mouse.ndc.x) > 0.25 ? -mouse.ndc.x : 0; my = Math.abs(mouse.ndc.y) > 0.25 ? mouse.ndc.y : 0; }      // no pointer lock: the pointer near an edge pans that way
+  scope.yaw += (kx * 0.22 + mx * 0.3) * dt; scope.pitch = clamp(scope.pitch + (ky * 0.16 + my * 0.22) * dt, -1.2, 0.9);
+  player.h = scope.yaw;
+}
+function scopeCamera() {
+  if (!scope.on) return;
+  const cp = Math.cos(scope.pitch);
+  _sd.set(Math.sin(scope.yaw) * cp, Math.sin(scope.pitch), Math.cos(scope.yaw) * cp);
+  camera.position.set(player.x + _sd.x * 0.6, player.y + (player.jy || 0) + 1.75, player.z + _sd.z * 0.6);
+  camera.lookAt(camera.position.x + _sd.x, camera.position.y + _sd.y, camera.position.z + _sd.z);
+  if (camera.fov !== 9) { camera.fov = 9; camera.updateProjectionMatrix(); }
+  santa.visible = false;
+}
+// a shot through the scope: straight down the line of sight, whatever it meets first
+function scopeShot(W) {
+  const cp = Math.cos(scope.pitch);
+  _sd.set(Math.sin(scope.yaw) * cp, Math.sin(scope.pitch), Math.cos(scope.yaw) * cp);
+  _so.set(player.x, player.y + 1.75, player.z);
+  let best = null, bt = 330;
+  const tryAt = (x, y, z, r, hit) => {
+    const px = x - _so.x, py = y - _so.y, pz = z - _so.z, t = px * _sd.x + py * _sd.y + pz * _sd.z;
+    if (t < 2 || t > bt) return;
+    if (Math.hypot(px - _sd.x * t, py - _sd.y * t, pz - _sd.z * t) < r) { bt = t; best = hit; }
+  };
+  for (const o of peds.concat(victims, officers)) if (!o.dead) { tryAt(o.x, 1.0, o.z, 0.55, () => killPerson(o, _sd.x * 6, _sd.z * 6, 'shot')); tryAt(o.x, 1.6, o.z, 0.4, () => killPerson(o, _sd.x * 6, _sd.z * 6, 'shot')); }
+  for (const c of cars) if (!c.wreck && c !== player.car) tryAt(c.x, 0.9 + (c.y || 0) + (c.alt || 0), c.z, 1.6, () => { addDamage(c, W.dmg); if (c.police) game.crime += W.dmg / 5; });
+  if (heli && !heli.dead) tryAt(heli.x, heli.y, heli.z, 3, () => { heli.hp -= 14; });
+  for (const pm of pumps) if (!pm.dead) tryAt(pm.x, 1, pm.z, 1.1, () => blowPump(pm));
+  for (let d = 2; d < bt; d += 1.2) {              // a wall or the ground in the way stops it short
+    const x = _so.x + _sd.x * d, y = _so.y + _sd.y * d, z = _so.z + _sd.z * d;
+    if (y < 0.1 || (y < 3 && colliders.some((b) => x > b.x0 && x < b.x1 && z > b.z0 && z < b.z1))) { bt = d; best = null; break; }
+  }
+  const ex = _so.x + _sd.x * bt, ey = _so.y + _sd.y * bt, ez = _so.z + _sd.z * bt;
+  const m = box(scene, 0.06, 0.06, bt, glow(0xffe08a), (_so.x + ex) / 2, (_so.y - 0.25 + ey) / 2, (_so.z + ez) / 2);
+  m.lookAt(ex, ey, ez); tracers.push({ m, t: 0 });
+  for (let i = 0; i < 3; i++) puff(ex, ey, ez, 1, 0.8, 0.3, rand(1, 4), 0.2);
+  if (best) best();
+  { const [snd, vol, rate] = GUN_SOUND.sniper; play(snd, vol, rate * rand(0.96, 1.04)); }
+  game.shake = Math.max(game.shake, 0.12); scope.pitch += 0.006; scope.yaw += rand(-0.003, 0.003);
+}
 function updateWeapons(dt, playing) {
+  sniperPickup(dt, playing);
   updateMedkits(dt, playing);
   for (let i = pickups.length - 1; i >= 0; i--) {
     const p = pickups[i];
@@ -4123,6 +4220,7 @@ function updateWeapons(dt, playing) {
     mark.style.width = mark.style.height = size + 'px';
     mark.classList.toggle('soft', game.lock.kind === 'ped');
   } else mark.style.display = 'none';
+  if (scope.on) mark.style.display = 'none';
   if (rifle.visible && keys.fire && !player.anim && !player.climb) santa.rotation.y = game.lock ? Math.atan2(game.lock.x - player.x, game.lock.z - player.z) : mouse.down ? aimAngle() : player.h;      // turn to face what he is shooting at
   if (player.weapon) { const t0 = player.weapon.type; for (const t in held) held[t].visible = t === t0; for (const o of rifle.children) if (o.isMesh) o.visible = !held[t0]; rifle.scale.set(1, held[t0] ? 1 : WEAPONS[t0].len, 1); }
   santa.userData.gun = rifle.visible ? (keys.fire ? 2 : 1) : 0;
@@ -4406,8 +4504,9 @@ function update(dt) {
   const playing = game.mode === 'play';
   game.clock += dt;
   const free = playing && !player.anim && !player.climb && !player.photo;
-  const thr = free ? (keys.up ? 1 : 0) - (keys.down ? 1 : 0) : 0;
-  const steer = !free ? 0 : stick.on ? -clamp((Math.abs(stick.x) - 0.15) / 0.7, 0, 1) * Math.sign(stick.x) : (keys.left ? 1 : 0) - (keys.right ? 1 : 0);
+  scopeTick(dt);
+  const thr = free && !scope.on ? (keys.up ? 1 : 0) - (keys.down ? 1 : 0) : 0;      // eye to the scope: he stands still, and the keys move the cross instead
+  const steer = !free || scope.on ? 0 : stick.on ? -clamp((Math.abs(stick.x) - 0.15) / 0.7, 0, 1) * Math.sign(stick.x) : (keys.left ? 1 : 0) - (keys.right ? 1 : 0);
 
   for (const c of police) { if (playing && c.police && !(c.disabled > 0) && !c.out) policeAI(c, dt); else c.ai = game.bust && game.bust.drive && c === game.bust.pc ? { thr: 0.55, steer: 0 } : null; }
   for (const c of cars) if (c.route0) { if (c.driver && !c.wreck && c !== player.car && game.mode !== 'title') trafficAI(c, dt); else c.ai = null; }
@@ -4528,6 +4627,7 @@ function update(dt) {
   } else game.camT = 1;
   camera.lookAt(game.camX + sx * 5, 1.5 + player.y * 0.85 + flyAlt * 0.8, game.camZ + sz * 5);
   if (game.quake > 0.02) camera.rotateZ(rand(-1, 1) * game.quake * 0.045);
+  scopeCamera();
   if (game.freeCam) { camera.position.copy(game.freeCam.pos); camera.lookAt(game.freeCam.at); }   // debugging: hold a fixed view
 
   if (game.mode === 'title') {          // before the game starts the camera drifts round the park
@@ -4707,4 +4807,4 @@ requestAnimationFrame(frame);
 // for debugging in the console
 $('start').disabled = false;
 $('start').textContent = 'START';
-window.__g = { explode, logoReset: () => { logoAt = -1e9; }, stunt: () => ({ RAMP, DECK }), key: (v) => (v === undefined ? hasKey : (hasKey = v)), adHold: () => adHold, CHEATS, runCheat, churchDoor: () => churchDoor, qrSpot: () => qrSpot, CLIPS_ELK, MAX_DAMAGE, chickenSpot: () => chickenSpot, lineCh, screams, adSpots, camera, usedLines, vox, santaLine, santaSays, santaSound, santaCh, grunt, chat, hitCry, peds, amb, VOX, cry, mutter, freeRoam, missionDone, delivered, openMenu, roofs, pumps, caches, colliders, makeFigure, figures, santa, STOUT_POSE, album, snapPhoto, startPhoto, startDawn, hurt, busted, gunModel, makeCar, held, medkits, MODELS, rockets, draw, isFancy: () => fancy, peds, addDamage, pickups, tracers, WEAPONS, game, player, cars, houses, victims, police, keys, use, throwPresent, start, update, renderer, scene, camera };
+window.__g = { explode, scope, setScope, sniperBox: () => sniperBox, logoReset: () => { logoAt = -1e9; }, stunt: () => ({ RAMP, DECK }), key: (v) => (v === undefined ? hasKey : (hasKey = v)), adHold: () => adHold, CHEATS, runCheat, churchDoor: () => churchDoor, qrSpot: () => qrSpot, CLIPS_ELK, MAX_DAMAGE, chickenSpot: () => chickenSpot, lineCh, screams, adSpots, camera, usedLines, vox, santaLine, santaSays, santaSound, santaCh, grunt, chat, hitCry, peds, amb, VOX, cry, mutter, freeRoam, missionDone, delivered, openMenu, roofs, pumps, caches, colliders, makeFigure, figures, santa, STOUT_POSE, album, snapPhoto, startPhoto, startDawn, hurt, busted, gunModel, makeCar, held, medkits, MODELS, rockets, draw, isFancy: () => fancy, peds, addDamage, pickups, tracers, WEAPONS, game, player, cars, houses, victims, police, keys, use, throwPresent, start, update, renderer, scene, camera };
