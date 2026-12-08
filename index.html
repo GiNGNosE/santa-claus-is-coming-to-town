@@ -303,6 +303,11 @@
   #carhp .ico { width: 28px; fill: var(--ink); }
   #hp .bar, #carhp .bar { flex: 1; margin: 0; height: 9px; background: rgba(8, 8, 12, .72); border: 2px solid #08080c; transform: skewX(-16deg); box-shadow: 2px 2px 0 rgba(8, 8, 12, .6); }
   #hp i { background: #58d07c; }
+  #armor { display: none; width: 190px; margin-top: 6px; }
+  #armor .row { display: flex; align-items: center; gap: 9px; }
+  #armor .ico { fill: #6ab8ff; }
+  #armor .bar { flex: 1; margin: 0; height: 9px; background: rgba(8, 8, 12, .72); border: 2px solid #08080c; transform: skewX(-16deg); box-shadow: 2px 2px 0 rgba(8, 8, 12, .6); }
+  #armor i { display: block; height: 100%; background: #6ab8ff; transition: width .15s; }
   #carhp i { background: var(--ink); }
   #hp.low i, #carhp.low i { background: var(--red); }
   #turbo { display: none; width: 190px; margin-top: 12px; }
@@ -370,6 +375,7 @@
     <div class="label">Time</div>
     <div id="time" class="num">1:00</div>
     <div id="hp"><div class="row"><svg class="ico" viewBox="0 0 24 24" aria-label="Health"><path d="M12 21.2 C5.4 16.3 2 12.6 2 8.4 2 5.3 4.4 3 7.3 3 9.2 3 10.9 3.9 12 5.5 13.1 3.9 14.8 3 16.7 3 19.6 3 22 5.3 22 8.4 22 12.6 18.6 16.3 12 21.2 Z"/></svg><div class="bar"><i id="hpbar"></i></div></div></div>
+    <div id="armor"><div class="row"><svg class="ico" viewBox="0 0 24 24" aria-label="Armor"><path d="M12 2 L21 5 V11 C21 16.5 17.2 20.6 12 22 C6.8 20.6 3 16.5 3 11 V5 Z"/></svg><div class="bar"><i id="armorbar"></i></div></div></div>
     <div id="carhp"><div class="row"><svg class="ico" viewBox="0 0 30 24" aria-label="Vehicle"><path d="M5.2 10 L7.6 4.6 C8 3.6 8.9 3 10 3 H20 C21.1 3 22 3.6 22.4 4.6 L24.8 10 H25.5 C27.4 10 29 11.6 29 13.5 V18 H26.4 A3.2 3.2 0 0 1 20 18 H10 A3.2 3.2 0 0 1 3.6 18 H1 V13.5 C1 11.6 2.6 10 4.5 10 Z M8.4 10 H14 V5.4 H10.3 Z M16 10 H21.6 L19.7 5.4 H16 Z"/></svg><div class="bar"><i id="carbar"></i></div></div><div class="label" id="hplabel"></div></div>
     <div id="turbo"><div class="row"><span class="tl">TURBO</span><div class="bar"><i id="turbobar"></i></div></div></div>
   </div>
@@ -1464,6 +1470,6 @@
 <div id="viewer"><img id="viewImg" alt="photo with Santa"><a id="viewSave" class="save" download="santa-photo.jpg">DOWNLOAD</a></div>
 
 <script type="importmap">{ "imports": { "three": "./vendor/three.module.js" } }</script>
-<script type="module" src="./game.js?v=123"></script>
+<script type="module" src="./game.js?v=124"></script>
 </body>
 </html>
