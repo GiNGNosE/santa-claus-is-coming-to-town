@@ -670,11 +670,12 @@ function stall(x, z, turned = false) {
   if (turned) lightString(x + 0.75, 2.55, z - 1.5, x + 0.75, 2.55, z + 1.5, 7, 0.12, BULB_COLORS); else lightString(x - 1.5, 2.55, z + 0.75, x + 1.5, 2.55, z + 0.75, 7, 0.12, BULB_COLORS);
 }
 // a bus shelter open towards +z (s = 1) or -z (s = -1)
+let busAds = 0;
 function busStop(x, z, s) {
   box(town, 3.6, 2.2, 0.1, WIN_DARK, x, 1.35, z - s * 0.7);
   box(town, 4.0, 0.12, 1.7, TRIM, x, 2.55, z); box(town, 3.8, 0.1, 1.5, SNOWTOP, x, 2.66, z);
   for (const a of [-1.85, 1.85]) box(town, 0.1, 2.4, 0.1, TRIM, x + a, 1.3, z + s * 0.7);
-  box(town, 0.12, 1.7, 1.2, glow(0xfff0c8), x - 1.85, 1.3, z);
+  for (const a of [-1.85, 1.85]) { box(town, 0.16, 1.82, 1.26, TRIM, x + a, 1.3, z); box(town, 0.2, 1.7, 1.14, adMat('bus' + (1 + busAds++ % 4)), x + a, 1.3, z); }      // a lit poster case at each end
   const b = prop('bench', 2.2, 'x'); b.position.set(x + 0.3, 0.2, z - s * 0.2); if (s < 0) b.rotation.y = Math.PI; town.add(b);
   pole(x + 2.8, z + s * 0.7, 3.0); box(town, 0.9, 0.5, 0.08, signMat('BUS', '#ffffff', '#23408c'), x + 2.8, 2.9, z + s * 0.7);
   addCollider(x, z - s * 0.7, 1.8, 0.15);
@@ -1318,12 +1319,16 @@ for (let i = 0; i < 14; i++) {
 }
 for (const [x, z, h, type] of lotCars) makeCar(x, z, h, type || 'sedan', false);      // standing in the yards and car parks: nobody in them
 // moving traffic: each car starts half-way along a street, heading for the next junction
+let tries = 60;
 for (let i = 0; i < 8; i++) {
   const k = Math.floor(rand(0, N + 1)), l = Math.floor(rand(0, N)), horiz = i % 2 === 0, sgn = pick([-1, 1]);
   const a = { x: horiz ? roadC(l) : roadC(k), z: horiz ? roadC(k) : roadC(l) }, b = { x: a.x + (horiz ? PITCH : 0), z: a.z + (horiz ? 0 : PITCH) };
   if (edgeShut(a.x, a.z, b.x, b.z)) continue;
   const from = sgn > 0 ? a : b, to = sgn > 0 ? b : a, fx = Math.sign(to.x - from.x), fz = Math.sign(to.z - from.z);
-  const c = makeCar((a.x + b.x) / 2 + fz * 3.2, (a.z + b.z) / 2 - fx * 3.2, Math.atan2(fx, fz), Math.random() < 0.3 ? 'truck' : 'sedan', true);
+  const sx = (a.x + b.x) / 2 + fz * 3.2, sz = (a.z + b.z) / 2 - fx * 3.2;
+  // not on top of a car already standing there, and nowhere near where Santa starts: the car he is meant to take stays clear
+  if (Math.hypot(sx, sz - (blockPos(2) + 16.2)) < 34 || cars.some((o) => Math.hypot(o.x - sx, o.z - sz) < 9)) { if (--tries > 0) i--; continue; }
+  const c = makeCar(sx, sz, Math.atan2(fx, fz), Math.random() < 0.3 ? 'truck' : 'sedan', true);
   c.route0 = { prev: from, node: to };
 }
 function trafficAI(c, dt) {
@@ -1495,7 +1500,7 @@ const SHOUTS_OWNER = [['o1', 'こらー！わしの車！'], ['o2', '泥棒ー�
 let ac = null, engGain = null, engSrc = null, sirenGain = null, heliGain = null, radio = null, radioGain = null;
 const SND = {};
 const VOICES = true;       // spoken lines (Japanese, generated with ElevenLabs); set to false for text only
-const BUILD = 36;            // bump when a sound file changes, so browsers do not play a stale copy
+const BUILD = 37;            // bump when a sound file changes, so browsers do not play a stale copy
 const SOUND_FILES = ['amb_town', 'amb_crowd', 'amb_birds', 'car_pass', 'door_open', 'door_close', 'engine', 'start', 'thump', 'horn', 'shot_pistol', 'shot_smg', 'shot_shotgun', 'shot_ak', 'rocket', 'crash', 'bodyhit', 'pickup', 'medkit', 'boom1', 'boom2', 'cannon', 'siren', 'heli', 'tick', 'rooster', 'sting', 'shutter', 'voice/n_ph', 'voice/cheese_a', 'voice/cheese_t', 'voice/cheese_g', 'voice/cheese_x', 'voice/cheese_y', 'voice/cheese_z', 'voice/pm13x', 'voice/pm13y', 'voice/pm13z', ...[1, 2, 3, 4, 5, 6, 7, 8].map((i) => 'voice/n_k' + i), 'voice/n_s21', 'voice/n_s22', 'voice/n_s23', 'voice/n_s24', ...[1, 2, 3, 4, 5, 6].map((i) => 'voice/n_q' + i), ...[1, 2, 3, 4, 5].map((i) => 'voice/n_r' + i), ...[1, 2, 3, 4, 5, 6, 7, 8].map((i) => 'voice/n_c' + i), ...Array.from({ length: 10 }, (_, i) => 'voice/mn' + (i + 1)),
   ...[1, 2, 3, 4, 5, 6].flatMap((i) => ['voice/v' + i + 'a', 'voice/v' + i + 'b']),
   ...Array.from({ length: 15 }, (_, i) => ['k', 'j', 'b'].map((v) => 'voice/t' + (i + 1) + v)).flat(), 'voice/p1', 'voice/p2', 'voice/p3', 'voice/p4', ...Array.from({ length: 9 }, (_, i) => 'voice/n_g' + (i + 1)), ...Array.from({ length: 20 }, (_, i) => 'voice/n_s' + (i + 1)),
