@@ -1495,7 +1495,7 @@ const SHOUTS_OWNER = [['o1', 'こらー！わしの車！'], ['o2', '泥棒ー�
 let ac = null, engGain = null, engSrc = null, sirenGain = null, heliGain = null, radio = null, radioGain = null;
 const SND = {};
 const VOICES = true;       // spoken lines (Japanese, generated with ElevenLabs); set to false for text only
-const BUILD = 35;            // bump when a sound file changes, so browsers do not play a stale copy
+const BUILD = 36;            // bump when a sound file changes, so browsers do not play a stale copy
 const SOUND_FILES = ['amb_town', 'amb_crowd', 'amb_birds', 'car_pass', 'door_open', 'door_close', 'engine', 'start', 'thump', 'horn', 'shot_pistol', 'shot_smg', 'shot_shotgun', 'shot_ak', 'rocket', 'crash', 'bodyhit', 'pickup', 'medkit', 'boom1', 'boom2', 'cannon', 'siren', 'heli', 'tick', 'rooster', 'sting', 'shutter', 'voice/n_ph', 'voice/cheese_a', 'voice/cheese_t', 'voice/cheese_g', 'voice/cheese_x', 'voice/cheese_y', 'voice/cheese_z', 'voice/pm13x', 'voice/pm13y', 'voice/pm13z', ...[1, 2, 3, 4, 5, 6, 7, 8].map((i) => 'voice/n_k' + i), 'voice/n_s21', 'voice/n_s22', 'voice/n_s23', 'voice/n_s24', ...[1, 2, 3, 4, 5, 6].map((i) => 'voice/n_q' + i), ...[1, 2, 3, 4, 5].map((i) => 'voice/n_r' + i), ...[1, 2, 3, 4, 5, 6, 7, 8].map((i) => 'voice/n_c' + i), ...Array.from({ length: 10 }, (_, i) => 'voice/mn' + (i + 1)),
   ...[1, 2, 3, 4, 5, 6].flatMap((i) => ['voice/v' + i + 'a', 'voice/v' + i + 'b']),
   ...Array.from({ length: 15 }, (_, i) => ['k', 'j', 'b'].map((v) => 'voice/t' + (i + 1) + v)).flat(), 'voice/p1', 'voice/p2', 'voice/p3', 'voice/p4', ...Array.from({ length: 9 }, (_, i) => 'voice/n_g' + (i + 1)), ...Array.from({ length: 20 }, (_, i) => 'voice/n_s' + (i + 1)),
@@ -1531,18 +1531,28 @@ function hush(ch) { if (ch.src) { try { ch.src.stop(); } catch (e) {} } ch.src =
 function take(ch, src, len) { hush(ch); ch.src = src; ch.until = ac.currentTime + len; }
 const santaCh = { src: null, until: 0, gen: 0, scream: false };
 const santaTalking = () => !!ac && ac.currentTime < santaCh.until;
-function vox(name, vol = 1, rate = 1, muffled = false, ch = null) {      // returns how long it lasts, 0 if it cannot be played; on a channel it replaces whatever that speaker was saying
+// the one line being spoken in the town right now, whoever says it: a new line either waits for it or cuts it off, never runs over it
+const lineCh = { src: null, until: 0, gen: 0, scream: false };
+const lineOn = () => !!ac && ac.currentTime < lineCh.until;
+const screams = new Set();          // cries sounding now: they stop the moment somebody speaks, and none start while a line is on
+function hushScreams() { for (const s of screams) { try { s.stop(); } catch (e) {} } screams.clear(); }
+function lineTake(src, len) { take(lineCh, src, len); hushScreams(); }
+function screamTake(src) { screams.add(src); src.onended = () => screams.delete(src); }
+function vox(name, vol = 1, rate = 1, muffled = false, ch = null, cry = false) {      // returns how long it lasts, 0 if it cannot be played; on a channel it replaces whatever that speaker was saying
   const e = VOX.idx && VOX.bin && VOX.idx[name];
   if (!e || !ac || !VOICES || vol <= 0.02) return 0;
-  let tok = 0;
+  if (cry && lineOn()) return 0;
+  let tok = 0, tokL = 0;
   if (ch) { hush(ch); tok = ch.gen; ch.until = ac.currentTime + e[2] / rate + 0.12; }
+  if (!cry) { hush(lineCh); tokL = lineCh.gen; lineCh.until = ac.currentTime + e[2] / rate + 0.12; hushScreams(); }
   ac.decodeAudioData(VOX.bin.slice(e[0], e[0] + e[1])).then((buf) => {
-    if (ch && ch.gen !== tok) return;            // cut off before it began
+    if ((ch && ch.gen !== tok) || (!cry && lineCh.gen !== tokL)) return;            // cut off before it began
     const src = ac.createBufferSource(), g = ac.createGain();
     src.buffer = buf; src.playbackRate.value = rate; g.gain.value = vol;
     if (muffled) { const lp = ac.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 1500; src.connect(lp).connect(g); } else src.connect(g);
     g.connect(mix.voice); src.start();
     if (ch) ch.src = src;
+    if (cry) screamTake(src); else lineCh.src = src;
   }).catch(() => {});
   return e[2] / rate;
 }
@@ -1639,11 +1649,11 @@ function thanks() {
   const len = speak(['t' + n + v, THANKS[n - 1], 'k'], true, 1.15, v === 'k' ? rand(1, 1.08) : rand(1.08, 1.17)), roll = Math.random();
   if (n === 14) {                         // the twelve-year-old with GTA6: he always has the same thing to say about that
     santaQuiet = game.clock + len + 8; if (ac) voiceUntil = Math.max(voiceUntil, ac.currentTime + len + 1.5);
-    setTimeout(() => { if (game.mode !== 'play' || santaTalking()) return; const l2 = vox('s_dopa', 1.4, SANTA_RATE, false, santaCh); if (l2) { voiceUntil = ac.currentTime + l2 + 0.3; toast('「これだからドパガキは」', 'say'); } }, len * 1000 + 400);
+    setTimeout(() => { if (game.mode !== 'play' || lineOn()) return; const l2 = vox('s_dopa', 1.4, SANTA_RATE, false, santaCh); if (l2) { voiceUntil = ac.currentTime + l2 + 0.3; toast('「これだからドパガキは」', 'say'); } }, len * 1000 + 400);
     return;
   }
   if (roll < 0.3 * CHATTY) { const q = draw1('parents', PARENTS.length); if (q) setTimeout(() => { if (game.mode === 'play' && !game.home) speak(PARENTS[q - 1], true, 1); }, len * 1000 + 500); }
-  else if (roll < 0.3 * CHATTY + 0.55 * CHATTY) { const q = draw1('santa_r', SANTA_R.length); if (q) santaReply('n_r' + q, SANTA_R[q - 1], len * 1000 + 350); }      // Santa plays it cool
+  else if (roll < 0.3 * CHATTY + 0.25) { const q = draw1('santa_r', SANTA_R.length); if (q) santaReply('n_r' + q, SANTA_R[q - 1], len * 1000 + 350); }      // Santa plays it cool
 }
 const TALK = {
   first: [['a1', 'え、何の音？', 'f'], ['a2', 'ねえ、今の聞こえた？', 'f'], ['a3', '何か落ちてきた？', 'k'], ['a4', '屋根で何か音がしたぞ', 'm'], ['a5', 'ドスンって言ったよね？', 'f'], ['a6', '何が起きたの？', 'k']],
@@ -1660,7 +1670,7 @@ const TALK = {
 // a line spoken by someone in or near a house; muffled when it comes through the walls. Returns its length in seconds.
 // one voice at a time: whoever starts speaking holds the floor until the recording ends (Santa's grunts are the exception)
 let voiceUntil = 0;
-const voiceBusy = () => !!ac && ac.currentTime < voiceUntil;
+const voiceBusy = () => !!ac && ac.currentTime < Math.max(voiceUntil, lineCh.until);
 const voiceTake = (buf, rate) => { voiceUntil = ac.currentTime + buf.duration / rate + 0.3; };
 function speak(line, muffled, vol = 1, rate0 = 0) {
   if (voiceBusy()) return 0.9;                          // somebody is still talking: stay quiet and try the next line shortly
@@ -1674,12 +1684,13 @@ function speak(line, muffled, vol = 1, rate0 = 0) {
   if (muffled) { const lp = ac.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 1100; src.connect(lp).connect(g); } else src.connect(g);
   g.connect(mix.voice);
   src.start();
+  lineTake(src, buf.duration / rate);
   return buf.duration / rate;
 }
 let lastCry = 0;
 // a frightened passer-by cries out, in that person's own voice; quieter the further away
 function cry(q) {                    // screams overlap each other and whatever is being said: a street in panic is not polite
-  if (!VOICES || game.clock - lastCry < 0.22 || !ac) return;
+  if (!VOICES || game.clock - lastCry < 0.22 || !ac || lineOn()) return;
   const fem = !!q.fig.userData.female, v = q.voice || (q.voice = { kind: fem ? 'sf' : 'sm', tag: pick(fem ? ['a', 't', 'g'] : ['x', 'y', 'z']), rate: rand(0.95, 1.05) });
   const vol = farVol(q.x, q.z, 60);
   if (vol < 0.08) return;
@@ -1689,18 +1700,19 @@ function cry(q) {                    // screams overlap each other and whatever 
   let n;
   do { n = Math.floor(Math.random() * 8); } while (n === q.lastCry);      // 0-2 the earlier screams (only the wordless and "run!" ones), 3-7 the later set
   q.lastCry = n;
-  if (n > 2) { if (vox((fem ? 'cf' : 'cm') + (n - 2) + v.tag, 1.6 * vol, v.rate, false, ch)) ch.scream = true; return; }
+  if (n > 2) { if (vox((fem ? 'cf' : 'cm') + (n - 2) + v.tag, 1.6 * vol, v.rate, false, ch, true)) ch.scream = true; return; }
   const buf = SND['voice/' + v.kind + (fem ? [1, 2, 3] : [1, 2, 4])[n] + v.tag];
   if (!buf) return;
   const src = ac.createBufferSource(), g = ac.createGain();
   src.buffer = buf; src.playbackRate.value = v.rate; g.gain.value = 1.7 * vol;
   src.connect(g).connect(mix.voice); src.start();
-  take(ch, src, buf.duration / v.rate); ch.scream = true;
+  take(ch, src, buf.duration / v.rate); ch.scream = true; screamTake(src);
 }
 function hitCry(o) {                 // the moment somebody is struck: a short cry, no words
   const fem = !!(o.fig && o.fig.userData.female), tag = (o.voice && o.voice.tag) || pick(fem ? ['a', 't', 'g'] : ['x', 'y', 'z']);
-  hush(chOf(o));                       // whatever they were saying stops there
-  vox((fem ? 'hf' : 'hm') + (1 + Math.floor(Math.random() * 3)) + tag, 1.7 * farVol(o.x, o.z, 50), rand(0.95, 1.06), false, o.ch);
+  if (lineOn()) return;
+  hush(chOf(o));
+  vox((fem ? 'hf' : 'hm') + (1 + Math.floor(Math.random() * 3)) + tag, 1.7 * farVol(o.x, o.z, 50), rand(0.95, 1.06), false, o.ch, true);
 }
 // Santa himself: grunts when hit (no subtitle) and, now and then, a remark about how the night is going
 const SANTA_RATE = 0.94;            // played a touch slow, for a lower voice
@@ -1717,7 +1729,7 @@ const SANTA = {
   bleeding: [[17, 'くそ、血が止まらねえ']],
   fire: [[18, 'やべえ、燃えてる']],
 };
-const SANTA2 = {"rpg": [["s_rpg1", "今夜は打ち上げ花火だぜ。"], ["s_rpg2", "派手にいくか。"], ["s_rpg3", "煙突掃除にはデカすぎるな。"], ["s_rpg4", "特大のクリスマスクラッカーだ。"]], "gun": [["s_gun1", "サンタにも護身は要る。"], ["s_gun2", "袋が重くなるな。"], ["s_gun3", "これは悪い子用だ。"], ["s_gun4", "これは配らねえ。俺のだ。"], ["s_gun5", "弾も入ってる。気が利くな。"]], "hitCop": [["s_hitCop1", "邪魔だ、邪魔だ、邪魔だ！"], ["s_hitCop2", "どけ、配達中だ！"], ["s_hitCop3", "道をあけろ！"], ["s_hitCop4", "妨害してるのはそっちだ！"], ["s_hitCop5", "パトカーってのは脆いな。"], ["s_hitCop6", "追ってくるからだ！"]], "hitCar": [["s_hitCar1", "悪いな、急いでる。"], ["s_hitCar2", "前見て走れ！"], ["s_hitCar3", "ウインカーぐらい出せ。"], ["s_hitCar4", "ソリなら飛び越えてた。"], ["s_hitCar5", "修理代はサンタ協会に請求しろ。"]], "steal": [["s_steal1", "暖房は効くのか、これ。"], ["s_steal2", "ソリの代わりだ、文句言うな。"], ["s_steal3", "クリスマスだ、譲り合え。"], ["s_steal5", "ガソリンは入ってるな。よし。"], ["s_steal6", "シートが冷てえ。"]], "done": [["s_done1", "あと何軒だ。"], ["s_done2", "最近の煙突は細いんだよ。"], ["s_done3", "いい子にしてたな。たぶん。"], ["s_done4", "配達完了！次！"], ["s_done5", "靴下ぐらい吊っとけ。"], ["s_done7", "メリークリスマス。寝てろ。"], ["s_done8", "これで少しは取り返した。"], ["s_done9", "よし、入った。"], ["s_done10", "受け取れ。"], ["s_done11", "星5レビュー、頼んだぞ"], ["s_done12", "置き配でいいよな"], ["s_done13", "再配達はしねえぞ"]], "cops": [["s_cops1", "サイレンがうるせえな。"], ["s_cops2", "クリスマスに仕事熱心だな。"], ["s_cops3", "星が増えたか。ツリーにでも飾っとけ。"], ["s_cops4", "また増えやがった。"], ["s_cops5", "追ってくるな、トナカイじゃあるまいし。"]], "shot": [["s_shot1", "赤い服でよかった。血が目立たねえ。"], ["s_shot2", "サンタ保険は効かねえんだぞ！"], ["s_shot3", "撃つな、中身が割れる！"], ["s_shot4", "当たってる、当たってるって！"]], "kill": [["s_kill1", "悪い子リスト、1人減った。"], ["s_kill2", "先に撃ったのはそっちだ。"], ["s_kill3", "来年のプレゼントは無しだ。"], ["s_kill4", "ほら、静かになった。"]], "boom": [["s_boom1", "メリークリスマス！"], ["s_boom2", "ちょっと派手すぎたか。"], ["s_boom3", "冬の花火もいいもんだ。"], ["s_boom4", "片付けは警察に任せる。"], ["s_boom5", "暖まるな。"], ["s_boom6", "クリスマスカラーだ。赤い。"]], "high": [["s_high1", "いい眺めだ。"], ["s_high2", "高えな。ソリが恋しい。"], ["s_high3", "煙突はどこだ、煙突は。"]], "cache": [["s_cache1", "誰の忘れ物だ？もらっとく。"], ["s_cache2", "屋根の上に荷物か。助かる。"], ["s_cache3", "時間の足しになるな。"]], "medkit": [["s_medkit1", "生き返る。"], ["s_medkit2", "絆創膏で十分だ。"], ["s_medkit3", "まだやれる。"]], "roof": [["s_roof1", "えっと、ここの家は何だっけな？"]], "w_pistol": [["s_wpistol1", "グロック17か。安全装置は引き金に付いてる。つまり、無いも同然だ"]], "w_smg": [["s_wsmg1", "ウージーか。毎分600発。プレゼントより早く配れる"]], "w_shotgun": [["s_wshotgun1", "レミントン870。ポンプを引く音だけで、だいたい片が付く"]], "w_ak": [["s_wak1", "AK-47。雪でも泥でも動く。トナカイより頼りになる"]], "w_minigun": [["s_wminigun1", "ミニガンだと？毎分3000発。どこがミニなんだ"]], "pump": [["s_pump1", "今年のイルミネーションは派手だな"]], "ad": [["s_ad1", "システムアイ？なんか聞いたことある名前の会社だな"]], "start": [["s_start1", "20軒だ。夜明けまでに片付ける。"], ["s_start2", "さあ、仕事だ。"], ["s_start3", "ソリは壊れた。車を借りるしかねえ。"], ["s_start4", "こんな時間にUber走ってねぇしなぁ"]], "half": [["s_half1", "半分だ。悪くねえ。"], ["s_half2", "あと10軒。"]], "almost": [["s_almost1", "あと少しだ。"], ["s_almost2", "もうひと息だ。"]], "morning": [["s_morning1", "朝か。終わったな。"], ["s_morning2", "コーヒーが飲みてえ。"], ["s_morning3", "帰りはどうするかな。"], ["s_morning4", "トナカイども、起きろ。帰るぞ。"], ["s_morning5", "静かな朝だ。"], ["s_morning6", "来年はもっと早く出る。"]]};
+const SANTA2 = {"rpg": [["s_rpg1", "今夜は打ち上げ花火だぜ。"], ["s_rpg2", "派手にいくか。"], ["s_rpg3", "煙突掃除にはデカすぎるな。"], ["s_rpg4", "特大のクリスマスクラッカーだ。"]], "gun": [["s_gun1", "サンタにも護身は要る。"], ["s_gun2", "袋が重くなるな。"], ["s_gun3", "これは悪い子用だ。"], ["s_gun4", "これは配らねえ。俺のだ。"], ["s_gun5", "弾も入ってる。気が利くな。"]], "hitCop": [["s_hitCop1", "邪魔だ、邪魔だ、邪魔だ！"], ["s_hitCop2", "どけ、配達中だ！"], ["s_hitCop3", "道をあけろ！"], ["s_hitCop4", "妨害してるのはそっちだ！"], ["s_hitCop5", "パトカーってのは脆いな。"], ["s_hitCop6", "追ってくるからだ！"]], "hitCar": [["s_hitCar1", "悪いな、急いでる。"], ["s_hitCar2", "前見て走れ！"], ["s_hitCar3", "ウインカーぐらい出せ。"], ["s_hitCar4", "ソリなら飛び越えてた。"], ["s_hitCar5", "修理代はサンタ協会に請求しろ。"]], "steal": [["s_steal1", "暖房は効くのか、これ。"], ["s_steal2", "ソリの代わりだ、文句言うな。"], ["s_steal3", "クリスマスだ、譲り合え。"], ["s_steal5", "ガソリンは入ってるな。よし。"], ["s_steal6", "シートが冷てえ。"]], "done": [["s_done1", "あと何軒だ。"], ["s_done2", "最近の煙突は細いんだよ。"], ["s_done3", "いい子にしてたな。たぶん。"], ["s_done4", "配達完了！次！"], ["s_done5", "靴下ぐらい吊っとけ。"], ["s_done7", "メリークリスマス。寝てろ。"], ["s_done8", "これで少しは取り返した。"], ["s_done9", "よし、入った。"], ["s_done10", "受け取れ。"], ["s_done11", "星5レビュー、頼んだぞ"], ["s_done12", "置き配でいいよな"], ["s_done13", "再配達はしねえぞ"]], "cops": [["s_cops1", "サイレンがうるせえな。"], ["s_cops2", "クリスマスに仕事熱心だな。"], ["s_cops3", "星が増えたか。ツリーにでも飾っとけ。"], ["s_cops4", "また増えやがった。"], ["s_cops5", "追ってくるな、トナカイじゃあるまいし。"]], "shot": [["s_shot1", "赤い服でよかった。血が目立たねえ。"], ["s_shot2", "サンタ保険は効かねえんだぞ！"], ["s_shot3", "撃つな、中身が割れる！"], ["s_shot4", "当たってる、当たってるって！"]], "kill": [["s_kill1", "悪い子リスト、1人減った。"], ["s_kill2", "先に撃ったのはそっちだ。"], ["s_kill3", "来年のプレゼントは無しだ。"], ["s_kill4", "ほら、静かになった。"]], "boom": [["s_boom1", "メリークリスマス！"], ["s_boom2", "ちょっと派手すぎたか。"], ["s_boom3", "冬の花火もいいもんだ。"], ["s_boom4", "片付けは警察に任せる。"], ["s_boom5", "暖まるな。"], ["s_boom6", "クリスマスカラーだ。赤い。"]], "high": [["s_high1", "いい眺めだ。"], ["s_high2", "高えな。ソリが恋しい。"], ["s_high3", "煙突はどこだ、煙突は。"]], "cache": [["s_cache1", "誰の忘れ物だ？もらっとく。"], ["s_cache2", "屋根の上に荷物か。助かる。"], ["s_cache3", "時間の足しになるな。"]], "medkit": [["s_medkit1", "生き返る。"], ["s_medkit2", "絆創膏で十分だ。"], ["s_medkit3", "まだやれる。"]], "roof": [["s_roof1", "えっと、ここの家は何だっけな？"]], "w_pistol": [["s_wpistol1", "グロック17か。安全装置は引き金に付いてる。つまり、無いも同然だ"]], "w_smg": [["s_wsmg1", "ウージーか。毎分600発。プレゼントより早く配れる"]], "w_shotgun": [["s_wshotgun1", "レミントン870。ポンプを引く音だけで、だいたい片が付く"]], "w_ak": [["s_wak1", "AK-47。雪でも泥でも動く。トナカイより頼りになる"]], "w_minigun": [["s_wminigun1", "ミニガンだと？毎分3000発。どこがミニなんだ"]], "pump": [["s_pump1", "今年のイルミネーションは派手だな"]], "ad": [["s_ad1", "システムアイ？なんか聞いたことある名前の会社だな"]], "start": [["s_start1", "20軒だ。夜明けまでに片付ける。"], ["s_start2", "さあ、仕事だ。"], ["s_start4", "こんな時間にUber走ってねぇしなぁ"]], "half": [["s_half1", "半分だ。悪くねえ。"], ["s_half2", "あと10軒。"]], "almost": [["s_almost1", "あと少しだ。"], ["s_almost2", "もうひと息だ。"]], "morning": [["s_morning1", "朝か。終わったな。"], ["s_morning2", "コーヒーが飲みてえ。"], ["s_morning3", "帰りはどうするかな。"], ["s_morning4", "トナカイども、起きろ。帰るぞ。"], ["s_morning5", "静かな朝だ。"], ["s_morning6", "来年はもっと早く出る。"]]};
 let santaQuiet = 0, gruntQuiet = 0;
 // one of the later lines for the moment: each is heard once a night; `force` says it whatever else is going on
 function santaLine(kind, chance = 1, force = false) {
@@ -1732,14 +1744,14 @@ function santaLine(kind, chance = 1, force = false) {
   if (!ix) return false;
   const [f, text] = pool[ix - 1], len = vox(f, 1.4, SANTA_RATE, false, santaCh);
   if (!len) return false;
-  santaQuiet = game.clock + rand(7, 12); gruntQuiet = game.clock + 2;
+  santaQuiet = game.clock + rand(24, 36); gruntQuiet = game.clock + 2;
   voiceUntil = ac.currentTime + len + 0.3;
   toast('「' + text.replace(/。$/, '') + '」', 'say');
   return true;
 }
 let heaveNext = 0, heaveIx = 0;
 function heave() {                   // climbing: once in a while a word of effort — no subtitle, never over his own words
-  if (game.clock < heaveNext || game.clock < gruntQuiet || santaTalking() || Math.random() > 0.15) return;
+  if (game.clock < heaveNext || game.clock < gruntQuiet || lineOn() || Math.random() > 0.15) return;
   heaveIx ^= 1;                       // the two take turns: よっこらしょ、っと / せーの、っと
   if (vox(heaveIx ? 's_up1' : 's_up6', 1.25, SANTA_RATE, false, santaCh)) { heaveNext = game.clock + 45; gruntQuiet = game.clock + 0.9; }
 }
@@ -1749,11 +1761,11 @@ function santaSound(file, vol) {      // cuts off whatever he was saying: caller
   const src = ac.createBufferSource(), g = ac.createGain();
   src.buffer = buf; src.playbackRate.value = SANTA_RATE; g.gain.value = vol;
   src.connect(g).connect(mix.voice); src.start();
-  take(santaCh, src, buf.duration / SANTA_RATE);
+  take(santaCh, src, buf.duration / SANTA_RATE); lineTake(src, buf.duration / SANTA_RATE);
   return buf.duration / SANTA_RATE;
 }
 function grunt(n) {                 // 1-6 pain, 7-8 effort, 9 dying
-  if (game.clock < gruntQuiet || (santaTalking() && n !== 9)) return;      // he does not grunt through his own sentence
+  if (game.clock < gruntQuiet || (lineOn() && n !== 9)) return;      // he does not grunt through his own sentence
   gruntQuiet = game.clock + 0.9;
   santaSound('n_g' + n, 1.3);
 }
@@ -1765,14 +1777,14 @@ function santaSays(kind, chance) {
   if (!ix) return;                        // he has already said everything he has to say about this
   const [n, text] = pool[ix - 1];
   if (!once('santa:' + n)) return;        // the same line can sit in two lists (pole and wall): still only once a night
-  santaQuiet = game.clock + rand(16, 26) / CHATTY;
+  santaQuiet = game.clock + rand(30, 44);
   gruntQuiet = game.clock + 2.5;
   const len = santaSound(typeof n === 'string' ? 'n_' + n : 'n_s' + n, 1.35);
   if (len) voiceUntil = ac.currentTime + len + 0.3;
   toast('「' + text + '」', 'say');
 }
 function santaMust(n, text) {         // said whatever else is going on
-  santaQuiet = game.clock + rand(10, 16); gruntQuiet = game.clock + 2.5;
+  santaQuiet = game.clock + rand(20, 28); gruntQuiet = game.clock + 2.5;
   const len = santaSound('n_s' + n, 1.5);
   if (len) voiceUntil = ac.currentTime + len + 0.3;
   toast('「' + text + '」', 'say');
@@ -1781,10 +1793,10 @@ const SANTA_R = ['', '礼はいらねえ', 'いい子にしてろよ', '仕事�
 const SANTA_C = ['本物だよ', 'トナカイは休暇中だ', 'いい子にしてたらな', '…メリークリスマス', '急いでんだ、どけ', '防寒だ', '見るな', ''];      // to passers-by
 const REPLY_F = [1, 6, 4, 1, 5, 2, 3, 7, 7, 6, 5, 8], REPLY_M = [8, 6, 4, 6, 3, 2, 3, 7, 7, 8, 5, 8];      // which answer fits each remark
 function santaReply(file, text, delayMs) {      // he answers once the other voice has finished
-  santaQuiet = Math.max(santaQuiet, game.clock + delayMs / 1000 + 6);
+  santaQuiet = Math.max(santaQuiet, game.clock + delayMs / 1000 + 18);
   if (ac) voiceUntil = Math.max(voiceUntil, ac.currentTime + delayMs / 1000 + 1.2);
   setTimeout(() => {
-    if (game.mode !== 'play' || santaTalking()) return;
+    if (game.mode !== 'play' || lineOn()) return;
     const len = santaSound(file, 1.4);
     if (len) voiceUntil = Math.max(voiceUntil, ac.currentTime + len + 0.3);
     if (text) toast('「' + text + '」', 'say');
@@ -1803,7 +1815,7 @@ function megaphone() {
   if (!from) return;
   megaBag ??= MEGA.slice().sort(() => Math.random() - 0.5);
   const ix = megaBag.findIndex((m) => m[3] === 'car' ? !!player.car : m[3] === 'foot' ? !player.car : m[3] === 'gun' ? !!player.weapon && !player.car : m[3] === 'hot' ? wantedLevel() >= 3 : true);
-  megaNext = game.clock + rand(9, 15) / CHATTY;
+  megaNext = game.clock + rand(32, 55);
   if (ix < 0) return;
   const [f, text, ans] = megaBag.splice(ix, 1)[0], buf = SND['voice/m' + f];
   toast('《' + text + '》', 'say');
@@ -1815,7 +1827,7 @@ function megaphone() {
     ws.curve = megaCurve;
     src.buffer = buf; g.gain.value = 0.8 * Math.max(0.4, farVol(from.x, from.z, 90));
     src.connect(hp).connect(pk).connect(ws).connect(lp).connect(g).connect(mix.voice); src.start();
-    voiceTake(buf, 1); len = buf.duration;
+    voiceTake(buf, 1); lineTake(src, buf.duration); len = buf.duration;
   }
 }
 // two passers-by near Santa exchange a couple of lines: [who speaks first, their voice, text, who answers, voice, text]
@@ -1905,7 +1917,7 @@ function pedLine(q, file, text, tag) {
   const src = ac.createBufferSource(), g = ac.createGain();
   src.buffer = buf; g.gain.value = 1.5 * Math.max(0.35, farVol(q.x, q.z, 45));
   src.connect(g).connect(mix.voice); src.start();
-  take(chOf(q), src, buf.duration);
+  take(chOf(q), src, buf.duration); lineTake(src, buf.duration);
   return buf.duration;
 }
 function convo() {
@@ -1921,7 +1933,7 @@ function convo() {
     convoNext = game.clock + rand(11, 18); nextChat = game.clock + 5;
     const lenA = pedLine(A, 'v' + n + 'a', textA, ta);
     if (ac) voiceUntil = ac.currentTime + lenA + 3.5;
-    setTimeout(() => { if (game.mode === 'play' && !B.dead && !(B.panic > 0) && !talking(B)) { const lenB = pedLine(B, 'v' + n + 'b', textB, tb); if (ac) voiceUntil = ac.currentTime + lenB + 0.3; } else if (ac) voiceUntil = ac.currentTime; }, lenA * 1000 + 350);
+    setTimeout(() => { if (game.mode === 'play' && !B.dead && !(B.panic > 0) && !talking(B) && !lineOn()) { const lenB = pedLine(B, 'v' + n + 'b', textB, tb); if (ac) voiceUntil = ac.currentTime + lenB + 0.3; } else if (ac) voiceUntil = ac.currentTime; }, lenA * 1000 + 350);
     return;
   }
 }
@@ -2003,7 +2015,7 @@ function updatePhoto(dt) {
       const tag = (q.voice && q.voice.tag) || 'a', buf = SND['voice/cheese_' + tag];
       toast('「はい、チーズ！」', 'say');
       ph.tC = 1.2;
-      if (VOICES && ac && buf) { const src = ac.createBufferSource(), g = ac.createGain(); src.buffer = buf; g.gain.value = 1.5; src.connect(g).connect(mix.voice); src.start(); take(chOf(q), src, buf.duration); ph.tC = buf.duration; }
+      if (VOICES && ac && buf) { const src = ac.createBufferSource(), g = ac.createGain(); src.buffer = buf; g.gain.value = 1.5; src.connect(g).connect(mix.voice); src.start(); take(chOf(q), src, buf.duration); lineTake(src, buf.duration); ph.tC = buf.duration; }
       // the phone, held out at arm's length
       const wb = q.fig.userData.bone && (q.fig.userData.bone.WristL || q.fig.userData.bone.LowerArmL);      // the hand that goes up
       if (wb) {
@@ -2050,14 +2062,14 @@ function chat(q) {
   toast('「' + (fem ? PED_F : PED_M)[n - 1] + '」', 'say');
   const buf = SND['voice/' + (fem ? 'pf' : 'pm') + n + v.tag], ans = (fem ? REPLY_F : REPLY_M)[n - 1];
   if (fem ? n === 5 : n === 13) startPhoto(q, buf ? buf.duration / v.rate : 1.5);      // "may I take a photo?" - he lets them; the voice is the asker's own, man or woman
-  else if (ans && Math.random() < 0.6 * CHATTY && once('c' + ans)) santaReply('n_c' + ans, SANTA_C[ans - 1], (buf ? buf.duration / v.rate : 1.5) * 1000 + 300);
+  else if (ans && Math.random() < 0.25 && game.clock > santaQuiet && once('c' + ans)) santaReply('n_c' + ans, SANTA_C[ans - 1], (buf ? buf.duration / v.rate : 1.5) * 1000 + 300);
   if (!buf) { const len = vox((fem ? 'pf' : 'pm') + n, 1.5, v.rate, false, chOf(q)); if (len) voiceUntil = ac.currentTime + len + 0.3; return; }
   if (!VOICES || !ac || !buf) return;
   const src = ac.createBufferSource(), g = ac.createGain();
   voiceTake(buf, v.rate);
   src.buffer = buf; src.playbackRate.value = v.rate; g.gain.value = 1.5;
   src.connect(g).connect(mix.voice); src.start();
-  take(chOf(q), src, buf.duration / v.rate);
+  take(chOf(q), src, buf.duration / v.rate); lineTake(src, buf.duration / v.rate);
 }
 // a side view of each gun, rendered once from its model, for the weapon display
 const gunIcons = {};
@@ -4101,4 +4113,4 @@ requestAnimationFrame(frame);
 // for debugging in the console
 $('start').disabled = false;
 $('start').textContent = 'START';
-window.__g = { adSpots, camera, usedLines, vox, santaLine, santaSays, santaSound, santaCh, grunt, chat, hitCry, peds, amb, VOX, cry, mutter, freeRoam, missionDone, delivered, openMenu, roofs, pumps, caches, colliders, makeFigure, figures, santa, STOUT_POSE, album, snapPhoto, startPhoto, startDawn, hurt, busted, gunModel, makeCar, held, medkits, MODELS, rockets, draw, isFancy: () => fancy, peds, addDamage, pickups, tracers, WEAPONS, game, player, cars, houses, victims, police, keys, use, throwPresent, start, update, renderer, scene, camera };
+window.__g = { lineCh, screams, adSpots, camera, usedLines, vox, santaLine, santaSays, santaSound, santaCh, grunt, chat, hitCry, peds, amb, VOX, cry, mutter, freeRoam, missionDone, delivered, openMenu, roofs, pumps, caches, colliders, makeFigure, figures, santa, STOUT_POSE, album, snapPhoto, startPhoto, startDawn, hurt, busted, gunModel, makeCar, held, medkits, MODELS, rockets, draw, isFancy: () => fancy, peds, addDamage, pickups, tracers, WEAPONS, game, player, cars, houses, victims, police, keys, use, throwPresent, start, update, renderer, scene, camera };
