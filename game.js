@@ -3442,11 +3442,18 @@ function puff(x, y, z, r, g, b, up, life) {
 }
 const MAX_DAMAGE = 14;       // a car takes roughly a dozen hard crashes before it catches fire
 // ---------- cheats: typed during play (the letters avoid every key the game uses), or tapped on the board inside the church ----------
-const CHEATS = [['BULL', 'レヴエルトを元の場所に戻す', cheatLambo], ['BOOM', '戦車を出す', cheatTank], ['HOHOHO', 'ヘリコプターを出す', cheatHeli]];
+// the codes are not written here: each is known only by its hash (and, for the ones on the board in the church, in a scrambled spelling the board unscrambles)
+const codeHash = (s) => { let h = 0x811c9dc5; for (let r = 0; r < 1500; r++) { for (const ch of s + '|noel') { h ^= ch.charCodeAt(0); h = Math.imul(h, 0x01000193) >>> 0; } h ^= r; } return h >>> 0; };
+const unscramble = (s) => s.replace(/[A-Z]/g, (c) => String.fromCharCode((c.charCodeAt(0) - 52) % 26 + 65));
+const CHEATS = [['OHYY', 'レヴエルトを元の場所に戻す', cheatLambo, 1524736549, 4], ['OBBZ', '戦車を出す', cheatTank, 859642289, 4], ['UBUBUB', 'ヘリコプターを出す', cheatHeli, 1675901981, 6]];
 let cheatBuf = '', escAt = 0;
 function cheatKey(ch) {
   cheatBuf = (cheatBuf + ch).slice(-12);
-  for (const c of CHEATS.concat(SECRET)) if (cheatBuf.endsWith(c[0])) { cheatBuf = ''; runCheat(c); return; }
+  const seen = {};
+  for (const c of CHEATS.concat(SECRET)) {
+    if (cheatBuf.length < c[4]) continue;
+    if ((seen[c[4]] ??= codeHash(cheatBuf.slice(-c[4]))) === c[3]) { cheatBuf = ''; runCheat(c); return; }
+  }
 }
 function cheatSleigh() {
   if (!dropCheat((c) => c.sleigh)) return false;
@@ -3470,7 +3477,7 @@ function cheatSleigh() {
   return true;
 }
 const SLEIGH_FACE = -Math.PI / 2, SLEIGH_SEAT = 0.45;                // which way the sleigh model points
-const SECRET = [['NICK', 'ソリで空を飛ぶ', cheatSleigh]];      // not on the board in the church: the code on its back wall leads here
+const SECRET = [['', 'ソリで空を飛ぶ', cheatSleigh, 2803714145, 4]];      // not on the board in the church: the code on its back wall leads here
 function runCheat(c) {
   if (game.mode !== 'play' || !hasKey || !c[2]()) return;      // the codes mean nothing to anybody who has not been inside the church
   play('pickup', 0.9); game.shake = Math.max(game.shake, 0.2);
@@ -3603,7 +3610,7 @@ $('churchOut').addEventListener('click', () => closeChurch());
   const list = $('churchCodes');
   for (const c of CHEATS) {
     const row = document.createElement('button');
-    row.innerHTML = '<b>' + c[0] + '</b><span>' + c[1] + '</span>';
+    row.innerHTML = '<b>' + unscramble(c[0]) + '</b><span>' + c[1] + '</span>';
     row.addEventListener('click', () => closeChurch(c));
     list.append(row);
   }
