@@ -570,7 +570,7 @@ function adMat(name) {
 function billboard(x, z, alongX, w, name, base = 4.2) {
   const h = w / 2, y = base + h / 2, T = 0.3;
   const put = (bw, bh, bd, mat, ox, oy, oz) => box(town, alongX ? bw : bd, bh, alongX ? bd : bw, mat, x + (alongX ? ox : oz), oy, z + (alongX ? oz : ox));
-  adSpots.push(new THREE.Vector3(x, y, z));
+  adSpots.push(Object.assign(new THREE.Vector3(x, y, z), { alongX, w }));
   for (const a of [-w * 0.3, w * 0.3]) { put(0.45, base, 0.45, STEEL, a, base / 2 + 0.2, 0); addCollider(x + (alongX ? a : 0), z + (alongX ? 0 : a), 0.35, 0.35); }
   put(w + 0.5, h + 0.5, T - 0.08, TRIM, 0, y, 0);                       // the frame
   put(w, h, T, adMat(name), 0, y, 0);
@@ -1990,16 +1990,24 @@ function copNear() {
   if (wantedLevel() !== 1 || !police.some((c) => c.police && !c.wreck && Math.hypot(c.x - player.x, c.z - player.z) < 45)) return;
   usedLines.add('copNear'); santaLine('copNear', 1, true);
 }
+// he remarks on a hoarding only once the player has really looked at it: the whole panel on screen, near the middle, seen from in front rather than edge-on, and held there for a moment
+let adHold = 0;
 function adSeen() {
   if (game.mode !== 'play' || game.clock < adNext || usedLines.has('ad')) return;
-  adNext = game.clock + 0.3;
+  adNext = game.clock + 0.1;
+  let looking = false;
   for (const p of adSpots) {
-    if (p.distanceTo(camera.position) > 46) continue;
+    const dx = camera.position.x - p.x, dz = camera.position.z - p.z, d = Math.hypot(dx, dz);
+    if (d > 42 || d < 6) continue;
+    if (Math.abs(p.alongX ? dz : dx) / d < 0.55) continue;                 // too far round to the side to read it
     adV.copy(p).project(camera);
-    if (Math.abs(adV.x) > 0.7 || Math.abs(adV.y) > 0.85 || adV.z > 1) continue;
-    if (santaLine('ad', 1, true)) usedLines.add('ad');      // the one line he says every night: it waits for the floor if somebody is talking
-    return;
+    if (Math.abs(adV.x) > 0.42 || adV.y > 0.82 || adV.y < -0.5 || adV.z > 1) continue;      // they stand high, so they sit in the upper half of the picture
+    let whole = true;
+    for (const e of [-0.5, 0.5]) { adV.set(p.x + (p.alongX ? e * p.w : 0), p.y, p.z + (p.alongX ? 0 : e * p.w)).project(camera); if (Math.abs(adV.x) > 0.95 || adV.z > 1) whole = false; }
+    if (whole) { looking = true; break; }
   }
+  adHold = looking ? adHold + 0.1 : 0;
+  if (adHold >= 0.9 && santaLine('ad', 1, true)) usedLines.add('ad');      // the one line he says every night: it waits for the floor if somebody is talking
 }
 // walking past a house, something overheard through the wall: each line once a night
 const INDOOR = [['in2', 'M-1、今年は誰が優勝すると思う？'], ['in3', '有馬記念、どれ買う？'], ['in4', 'プレゼント、Amazonの箱のまま置いちゃダメだって']];
@@ -4556,4 +4564,4 @@ requestAnimationFrame(frame);
 // for debugging in the console
 $('start').disabled = false;
 $('start').textContent = 'START';
-window.__g = { explode, CHEATS, runCheat, churchDoor: () => churchDoor, qrSpot: () => qrSpot, CLIPS_ELK, MAX_DAMAGE, chickenSpot: () => chickenSpot, lineCh, screams, adSpots, camera, usedLines, vox, santaLine, santaSays, santaSound, santaCh, grunt, chat, hitCry, peds, amb, VOX, cry, mutter, freeRoam, missionDone, delivered, openMenu, roofs, pumps, caches, colliders, makeFigure, figures, santa, STOUT_POSE, album, snapPhoto, startPhoto, startDawn, hurt, busted, gunModel, makeCar, held, medkits, MODELS, rockets, draw, isFancy: () => fancy, peds, addDamage, pickups, tracers, WEAPONS, game, player, cars, houses, victims, police, keys, use, throwPresent, start, update, renderer, scene, camera };
+window.__g = { explode, adHold: () => adHold, CHEATS, runCheat, churchDoor: () => churchDoor, qrSpot: () => qrSpot, CLIPS_ELK, MAX_DAMAGE, chickenSpot: () => chickenSpot, lineCh, screams, adSpots, camera, usedLines, vox, santaLine, santaSays, santaSound, santaCh, grunt, chat, hitCry, peds, amb, VOX, cry, mutter, freeRoam, missionDone, delivered, openMenu, roofs, pumps, caches, colliders, makeFigure, figures, santa, STOUT_POSE, album, snapPhoto, startPhoto, startDawn, hurt, busted, gunModel, makeCar, held, medkits, MODELS, rockets, draw, isFancy: () => fancy, peds, addDamage, pickups, tracers, WEAPONS, game, player, cars, houses, victims, police, keys, use, throwPresent, start, update, renderer, scene, camera };
