@@ -3701,7 +3701,7 @@ function begin() {
   introN = 0;
   introT = setTimeout(introStep, INTRO_GAP[0] * 1000);
 }
-try { if (!localStorage.getItem('santaIntro') || /[?&]intro\b/.test(location.search)) for (let n = 1; n <= 4; n++) new Image().src = './assets/comic/p' + n + '.jpg' + (n > 2 ? '?v=2' : ''); } catch (e) {}      // have the panels ready before START is pressed
+try { if (!localStorage.getItem('santaIntro') || /[?&]intro\b/.test(location.search)) for (let n = 1; n <= 4; n++) new Image().src = './assets/comic/p' + n + '.jpg' + ['', '', '?v=2', '?v=3', '?v=2'][n]; } catch (e) {}      // have the panels ready before START is pressed
 $('intro').addEventListener('click', (e) => { if (e.target.id !== 'introSkip' && e.target.id !== 'introGo' && introN < 5) introStep(); });
 $('introSkip').addEventListener('click', introDone);
 $('introGo').addEventListener('click', introDone);
