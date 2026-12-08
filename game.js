@@ -806,40 +806,37 @@ function waterTower(x, z) {
     sniperBox = { x: x + 0.9, z: z - 0.6, y: r.flat, g, taken: false };
   }
 }
-// in the car park: a ramp and, a gap beyond it, a steel deck too high to climb. Only a car going fast enough off the ramp gets up there, and that takes the sports car.
+// where the closed street ends in front of the school, the plough has left a great heap of snow. A car hitting it flat out leaves the ground, and only the sports car with its turbo
+// open carries far enough to come down on the school roof, where the key to the church waits once the night's work is done.
 let RAMP = null, DECK = null;
-function stuntDeck(bx, bz) {
-  const z = bz + 6.5;
-  RAMP = { x0: bx - 11.5, x1: bx - 4.5, z, hw: 2.3, h: 2.6 };
-  DECK = { x: bx + 13, z, w: 11, d: 8.4, y: 7.2 };
-  DECK.roof = { x: DECK.x, z, w: DECK.w, d: DECK.d, eave: DECK.y, flat: DECK.y, home: false, bld: true };      // somewhere to stand once the car has brought him up: too high to climb from the ground
-  roofs.push(DECK.roof);
-  const L = Math.hypot(RAMP.x1 - RAMP.x0, RAMP.h), m = box(scene, L, 0.16, RAMP.hw * 2, tiled(0xc98a22, ribMap, 4, 4), (RAMP.x0 + RAMP.x1) / 2, RAMP.h / 2 + 0.2, z);
-  m.rotation.z = Math.atan2(RAMP.h, RAMP.x1 - RAMP.x0);
-  for (const a of [-1, 1]) { box(town, 0.2, RAMP.h, 0.2, STEEL, RAMP.x1 - 0.15, RAMP.h / 2 + 0.2, z + a * (RAMP.hw - 0.2)); box(town, 0.2, RAMP.h / 2, 0.2, STEEL, (RAMP.x0 + RAMP.x1) / 2, RAMP.h / 4 + 0.2, z + a * (RAMP.hw - 0.2)); }
-  box(town, DECK.w, 0.3, DECK.d, STEEL, DECK.x, DECK.y - 0.15, DECK.z);
-  box(town, DECK.w - 0.4, 0.08, DECK.d - 0.4, SNOWTOP, DECK.x, DECK.y + 0.04, DECK.z);
-  for (const a of [-1, 1]) for (const b of [-1, 1]) { const px = DECK.x + a * (DECK.w / 2 - 0.4), pz = DECK.z + b * (DECK.d / 2 - 0.4); box(town, 0.4, DECK.y, 0.4, STEEL, px, DECK.y / 2, pz); addCollider(px, pz, 0.3, 0.3); }
-  box(town, 0.14, 0.9, DECK.d, STEEL, DECK.x + DECK.w / 2 - 0.07, DECK.y + 0.45, DECK.z);                              // rails on three sides, open towards the ramp
-  for (const b of [-1, 1]) box(town, DECK.w, 0.9, 0.14, STEEL, DECK.x, DECK.y + 0.45, DECK.z + b * (DECK.d / 2 - 0.07));
+function stuntHeap(cx, cz, roof) {
+  RAMP = { x: cx, z: cz + 21.8, dx: 0, dz: -1, L: 4.2, hw: 2.6, h: 2.2, k: 0.31, head: Math.PI };      // driven up from the south, northwards
+  DECK = { x: roof.x, z: roof.z, w: roof.w, d: roof.d, y: roof.flat, roof };
+  const snow = lam(SNOW);
+  mesh(town, BALL, snow, cx, 0.1, cz + 18.2).scale.set(3.1, 2.25, 3.7);
+  mesh(town, BALL, snow, cx - 2.6, 0.1, cz + 18.8).scale.set(1.9, 1.2, 2.4); mesh(town, BALL, snow, cx + 2.7, 0.1, cz + 17.9).scale.set(1.7, 1.0, 2.2); mesh(town, BALL, snow, cx + 0.6, 0.1, cz + 15.4).scale.set(2.0, 1.1, 1.6);
 }
-// how high a car is: on the ramp it climbs, off its lip it flies, over the deck it comes down on the deck, anywhere else on the ground
+// how high a car is: up the heap it climbs, off its top it flies, over the school roof it comes down on the roof, anywhere else on the ground
 function carHeight(c, dt) {
   if (!RAMP || c.heli) return;
-  const y0 = c.y || 0;
-  const onRamp = Math.abs(c.z - RAMP.z) < RAMP.hw && c.x > RAMP.x0 && c.x < RAMP.x1, rampY = onRamp ? ((c.x - RAMP.x0) / (RAMP.x1 - RAMP.x0)) * RAMP.h : 0;
+  const y0 = c.y || 0, ax = c.x - RAMP.x, az = c.z - RAMP.z, along = ax * RAMP.dx + az * RAMP.dz;
+  const onRamp = Math.abs(ax * RAMP.dz - az * RAMP.dx) < RAMP.hw && along > 0 && along < RAMP.L, rampY = onRamp ? (along / RAMP.L) * RAMP.h : 0;
   const overDeck = Math.abs(c.x - DECK.x) < DECK.w / 2 && Math.abs(c.z - DECK.z) < DECK.d / 2;
+  if (overDeck && y0 > 1 && y0 < DECK.y - 0.3) {                 // too low: it meets the school wall instead of the roof
+    c.z = DECK.z + DECK.d / 2 + 2.6; c.vx = 0; c.vz = 0; c.vy = Math.min(c.vy || 0, 0);
+    addDamage(c, 3); if (c === player.car) { game.shake = Math.max(game.shake, 0.9); sfx.bump(); }
+    return;
+  }
   let floor = 0;
   if (onRamp && y0 <= rampY + 0.8) floor = rampY;
   if (overDeck && y0 >= DECK.y - 0.3) {
     floor = DECK.y;
-    if (y0 > DECK.y + 0.05 && y0 < DECK.y + 5) {                    // coming in over it: the wheels find the deck
-      c.y = DECK.y; c.vy = 0; c.vx *= 0.35; c.vz *= 0.35;
+    if (y0 > DECK.y + 0.05 && y0 < DECK.y + 5 && c.vy) {            // coming in over it: the wheels find the roof and the snow on it takes the speed off
+      c.y = DECK.y; c.vy = 0; c.vx *= 0.15; c.vz *= 0.15;
       if (c === player.car) { game.shake = Math.max(game.shake, 0.6); sfx.bump(); }
     }
-    c.x = Math.min(c.x, DECK.x + DECK.w / 2 - 2.2); c.z = clamp(c.z, DECK.z - DECK.d / 2 + 1.3, DECK.z + DECK.d / 2 - 1.3);      // the rails hold it
   }
-  if (c.wasRamp && !onRamp && c.x >= RAMP.x1 && c.vx > 8) c.vy = c.vx * 0.5;       // off the lip
+  if (c.wasRamp && !onRamp && along >= RAMP.L) { const vf = c.vx * RAMP.dx + c.vz * RAMP.dz; if (vf > 8) c.vy = vf * RAMP.k; }       // off the top
   c.wasRamp = onRamp && floor > 0;
   if ((c.y || 0) > floor || c.vy > 0) {
     c.vy = (c.vy || 0) - 25 * dt; c.y = (c.y || 0) + c.vy * dt;
@@ -850,7 +847,6 @@ function carHeight(c, dt) {
   } else { c.y = floor; c.vy = 0; }
 }
 function lotBlock(bx, bz) {
-  stuntDeck(bx, bz);
   box(town, 38, 0.06, 38, TARMAC, bx, 0.235, bz);
   for (const s of [-1, 1]) for (let k = 0; k <= 9; k++) {
     const x = bx - 17 + k * 3;
@@ -901,6 +897,7 @@ function schoolBus(x, z) {
 }
 function schoolBlock(cx, cz) {           // across two blocks and the street that used to run between them
   const main = building(cx, cz - 11, 52, 12, 6.8, { mat: FACADES[1] });
+  stuntHeap(cx, cz, main);
   const porch = building(cx, cz - 3, 9, 4, 3.4, { plain: tiled(0xd9cfbc), bare: true });
   onFace(porch, 's', 8.4, 0.9, 0.15, signMat('NOEL FALLS SCHOOL', '#ffffff', '#23408c'), 0, 2.95, 0.03);
   onFace(porch, 's', 4, 2.2, 0.1, WIN_LIT, 0, 1.4, 0.02);
@@ -2396,7 +2393,7 @@ function updateCar(c, dt, thr, steer) {
   if (c.sport) c.lift += ((isRoad(c.x, c.z) ? 0.07 : 0.235) - c.lift) * Math.min(1, dt * 12);      // so low that the kerb-high yards and pavements would swallow its wheels
   c.mesh.position.set(c.x, (c.lift || 0) + (c.y || 0), c.z);
   c.mesh.rotation.y = c.h;
-  if (!c.wreck && RAMP) c.body.rotation.x = c.wasRamp ? -0.35 * Math.sign(Math.cos(c.h - Math.PI / 2)) : c.y > 0.05 && c.y !== DECK.y ? clamp(-(c.vy || 0) * 0.02, -0.4, 0.4) : 0;
+  if (!c.wreck && RAMP) c.body.rotation.x = c.wasRamp ? -0.45 * Math.sign(Math.cos(c.h - RAMP.head)) : c.y > 0.05 && c.y !== DECK.y ? clamp(-(c.vy || 0) * 0.02, -0.4, 0.4) : 0;
   for (const w of c.wheels) {
     w.rotation.x += (vf * dt) / (0.46 * CAR_S);
     if (w.name.includes('front')) w.rotation.y = steer * 0.45;
@@ -2595,7 +2592,7 @@ function use() {
     if (c.sport && !c.wreck && !(c.fuse > 0) && wantedLevel() < 2) santaLine('revOut', 0.3);
     const p = carPoint(c, -2.4, c.S.seatZ - 0.4);
     player.x = p.x; player.z = p.z; player.h = c.h;
-    if (c.y > 0.8) {                    // on the deck: he steps out onto it
+    if (c.y > 0.8) {                    // on the school roof: he steps out onto it
       player.x = clamp(p.x, DECK.x - DECK.w / 2 + 0.8, DECK.x + DECK.w / 2 - 0.8); player.z = clamp(p.z, DECK.z - DECK.d / 2 + 0.8, DECK.z + DECK.d / 2 - 0.8);
       player.roof = DECK.roof; player.y = DECK.y; player.rx = player.x; player.rz = player.z;
     } else resolve(player, 0.5);
@@ -3630,7 +3627,7 @@ function tankFire(dt) {
 // ---------- the church: step up to its door and you are inside, where somebody has scratched the cheats behind the altar ----------
 let churchArmed = true, hasKey = false, keyMesh = null;
 try { hasKey = !!localStorage.getItem('santaKey'); } catch (e) {}
-// the key to the church: it lies up on the deck in the car park once the night's deliveries are done, and whoever drives a car up there keeps it for good
+// the key to the church: it hangs over the school roof once the night's deliveries are done, out of reach of anybody on foot, and whoever lands a car up there keeps it for good
 function churchKey(dt) {
   if (!DECK) return;
   if (!keyMesh) {
@@ -3642,10 +3639,10 @@ function churchKey(dt) {
   const shown = !hasKey && (game.free || game.won) && game.mode === 'play';
   keyMesh.visible = shown;
   if (!shown) return;
-  const kx = DECK.x + 1.5, kz = DECK.z;
-  keyMesh.position.set(kx, DECK.y + 1.6 + Math.sin(game.clock * 2) * 0.15, kz); keyMesh.rotation.y += dt * 2;
+  const kx = DECK.x, kz = DECK.z;
+  keyMesh.position.set(kx, DECK.y + 3.2 + Math.sin(game.clock * 2) * 0.15, kz); keyMesh.rotation.y += dt * 2;
   const c = player.car;
-  if (c && c.y > DECK.y - 1 && Math.hypot(c.x - kx, c.z - kz) < 3.2) {
+  if (c && !c.heli && c.y > DECK.y - 1 && Math.hypot(c.x - kx, c.z - kz) < 6) {
     hasKey = true; try { localStorage.setItem('santaKey', '1'); } catch (e) {}
     play('pickup', 1); ringFx(kx, DECK.y + 0.1, kz, 0xffd24a, 6); game.shake = Math.max(game.shake, 0.3);
     toast('《教会の鍵を手に入れた》', 'say');
