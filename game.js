@@ -1509,10 +1509,10 @@ const SHOUTS_OWNER = [['o1', 'こらー！わしの車！'], ['o2', '泥棒ー�
 let ac = null, engGain = null, engSrc = null, sirenGain = null, heliGain = null, radio = null, radioGain = null;
 const SND = {};
 const VOICES = true;       // spoken lines (Japanese, generated with ElevenLabs); set to false for text only
-const BUILD = 46;            // bump when a sound file changes, so browsers do not play a stale copy
+const BUILD = 47;            // bump when a sound file changes, so browsers do not play a stale copy
 const SOUND_FILES = ['amb_town', 'amb_crowd', 'amb_birds', 'car_pass', 'door_open', 'door_close', 'engine', 'start', 'thump', 'horn', 'shot_pistol', 'shot_smg', 'shot_shotgun', 'shot_ak', 'rocket', 'crash', 'bodyhit', 'pickup', 'medkit', 'boom1', 'boom2', 'cannon', 'siren', 'heli', 'tick', 'rooster', 'sting', 'shutter', 'voice/n_ph', 'voice/cheese_a', 'voice/cheese_t', 'voice/cheese_g', 'voice/cheese_x', 'voice/cheese_y', 'voice/cheese_z', 'voice/pm13x', 'voice/pm13y', 'voice/pm13z', ...[1, 2, 3, 4, 5, 6, 7, 8].map((i) => 'voice/n_k' + i), 'voice/n_s21', 'voice/n_s22', 'voice/n_s23', 'voice/n_s24', ...[1, 2, 3, 4, 5, 6].map((i) => 'voice/n_q' + i), ...[1, 2, 3, 4, 5].map((i) => 'voice/n_r' + i), ...[1, 2, 3, 4, 5, 6, 7, 8].map((i) => 'voice/n_c' + i), ...Array.from({ length: 10 }, (_, i) => 'voice/mn' + (i + 1)),
   ...[1, 2, 3, 4, 5, 6].flatMap((i) => ['voice/v' + i + 'a', 'voice/v' + i + 'b']),
-  ...Array.from({ length: 15 }, (_, i) => ['k', 'j', 'b'].map((v) => 'voice/t' + (i + 1) + v)).flat(), 'voice/p1', 'voice/p2', 'voice/p3', 'voice/p4', 'voice/p5', 'voice/p6', 'voice/p7', 'voice/p8', ...Array.from({ length: 9 }, (_, i) => 'voice/n_g' + (i + 1)), ...Array.from({ length: 20 }, (_, i) => 'voice/n_s' + (i + 1)),
+  ...Array.from({ length: 16 }, (_, i) => ['k', 'j', 'b'].map((v) => 'voice/t' + (i + 1) + v)).flat(), 'voice/p1', 'voice/p2', 'voice/p3', 'voice/p4', 'voice/p5', 'voice/p6', 'voice/p7', 'voice/p8', ...Array.from({ length: 9 }, (_, i) => 'voice/n_g' + (i + 1)), ...Array.from({ length: 20 }, (_, i) => 'voice/n_s' + (i + 1)),
   ...Array.from({ length: 12 }, (_, i) => ['a', 't', 'g'].map((v) => 'voice/pf' + (i + 1) + v).concat(['x', 'y', 'z'].map((v) => 'voice/pm' + (i + 1) + v))).flat(),
   ...[1, 2, 3, 4, 5, 6].map((i) => 'voice/a' + i), ...Array.from({ length: 22 }, (_, i) => 'voice/b' + (i + 1)), 'voice/c1', 'voice/c2', 'voice/c3', 'voice/c4', 'voice/d1', 'voice/d2', 'voice/d3',
   ...[1, 2, 3, 4, 5, 6, 7].flatMap((i) => ['a', 't', 'g'].map((t) => 'voice/sf' + i + t).concat(['x', 'y', 'z'].map((t) => 'voice/sm' + i + t))),
@@ -1642,7 +1642,7 @@ const sfx = {
 const VOICE_RATE = { f: 1, m: 1, k: 1 };
 // a child who hears the present land: twelve lines in three voices, never the same line twice running
 const THANKS = ['サンタさん、ありがとう！', 'やったー！プレゼントだ！', 'わあ、サンタさん来てくれた！', 'サンタさん、だいすき！', 'ママ！サンタさん来たよ！', 'ほんとにいたんだ！', 'これ、欲しかったやつだ！',
-  'すごい！煙突から落ちてきた！', '開けていい？ねえ、開けていい？', 'メリークリスマス、サンタさん！', '来年も来てね！', 'わーい！おっきい箱！', '欲しかったSwitch2だ！', 'やった〜！サンタさんがグラセフ届けてくれた！', 'えー、現金がよかった'];
+  'すごい！煙突から落ちてきた！', '開けていい？ねえ、開けていい？', 'メリークリスマス、サンタさん！', '来年も来てね！', 'わーい！おっきい箱！', '欲しかったSwitch2だ！', 'やった〜！サンタさんがグラセフ届けてくれた！', 'えー、現金がよかった', 'え〜現金がよかった'];
 const PARENTS = [['p1', 'よかったね。さあ、もう寝なさい', 'f'], ['p3', 'あらあら、今年も来たのね', 'f'], ['p5', 'え、Amazonじゃなくて？', 'f'], ['p6', 'うち、頼んでないけど…置き配？', 'm'], ['p7', 'あなた、買ったの？', 'f'], ['p8', 'レシート入ってない？返品できるかしら', 'f']];
 // what passers-by say when Santa walks up to them
 const PED_F = ['え、サンタ？', 'なんで覆面してるの？', 'メリークリスマス！', 'ねえ、あれ本物？', '写真、撮っていいですか？', 'トナカイはどうしたの？', 'うちにも来てくれる？', 'なんか、怖いんだけど', 'その袋、何が入ってるの？', '寒くないの、その格好', 'ちょっと、近いんだけど', 'やだ、サンタが走ってる'];
@@ -1664,9 +1664,9 @@ function thanks() {
   const n = draw1('thanks', THANKS.length), v = pick(['k', 'j', 'b']);
   if (!n || voiceBusy()) return;
   const len = speak(['t' + n + v, THANKS[n - 1], 'k'], true, 1.15, v === 'k' ? rand(1, 1.08) : rand(1.08, 1.17)), roll = Math.random();
-  if (n === 14) {                         // the twelve-year-old with GTA6: he always has the same thing to say about that
+  if (n === 14 || n === 16) {         // the two ungrateful ones get the same answer every time                         // the twelve-year-old with GTA6: he always has the same thing to say about that
     santaQuiet = game.clock + len + 8; if (ac) voiceUntil = Math.max(voiceUntil, ac.currentTime + len + 1.5);
-    setTimeout(() => { if (game.mode !== 'play' || lineOn()) return; const l2 = vox('s_dopa', 1.4, SANTA_RATE, false, santaCh); if (l2) { voiceUntil = ac.currentTime + l2 + 0.3; toast('「これだからドパガキは」', 'say'); } }, len * 1000 + 400);
+    setTimeout(() => { if (game.mode !== 'play' || lineOn()) return; const l2 = vox(n === 14 ? 's_dopa' : 's_gaki', 1.4, SANTA_RATE, false, santaCh); if (l2) { voiceUntil = ac.currentTime + l2 + 0.3; toast(n === 14 ? '「これだからドパガキは」' : '「最近のガキは…」', 'say'); } }, len * 1000 + 400);
     return;
   }
   if (roll < 0.3 * CHATTY) { const q = draw1('parents', PARENTS.length); if (q) setTimeout(() => { if (game.mode === 'play' && !game.home) speak(PARENTS[q - 1], true, 1); }, len * 1000 + 500); }
