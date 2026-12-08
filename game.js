@@ -1493,14 +1493,14 @@ function toast(text, kind = '') {
   toastTimer = setTimeout(() => (t.className = kind), 1500);
 }
 const SHOUTS_DRIVER = [['e1', 'うわっ！？'], ['e2', 'ちょ、何すんだ！'], ['e3', 'サンタが車泥棒！？'], ['e4', '待て、このヒゲ！'], ['e5', 'ローンあと5年あるのに！']];
-const SHOUTS_OWNER = [['o1', 'こらー！わしの車！'], ['o2', '泥棒ー！'], ['o3', '鍵かけたはずなのに…'], ['o4', '車返せー！']];
+const SHOUTS_OWNER = [['o1', 'こらー！わしの車！'], ['o2', '泥棒ー！'], ['o4', '車返せー！']];
 
 // ---------- audio (synthesised, starts on first click) ----------
 // ---------- audio: recorded samples and a car radio (sources in assets/audio/SOURCES.txt), started on the first click ----------
 let ac = null, engGain = null, engSrc = null, sirenGain = null, heliGain = null, radio = null, radioGain = null;
 const SND = {};
 const VOICES = true;       // spoken lines (Japanese, generated with ElevenLabs); set to false for text only
-const BUILD = 39;            // bump when a sound file changes, so browsers do not play a stale copy
+const BUILD = 40;            // bump when a sound file changes, so browsers do not play a stale copy
 const SOUND_FILES = ['amb_town', 'amb_crowd', 'amb_birds', 'car_pass', 'door_open', 'door_close', 'engine', 'start', 'thump', 'horn', 'shot_pistol', 'shot_smg', 'shot_shotgun', 'shot_ak', 'rocket', 'crash', 'bodyhit', 'pickup', 'medkit', 'boom1', 'boom2', 'cannon', 'siren', 'heli', 'tick', 'rooster', 'sting', 'shutter', 'voice/n_ph', 'voice/cheese_a', 'voice/cheese_t', 'voice/cheese_g', 'voice/cheese_x', 'voice/cheese_y', 'voice/cheese_z', 'voice/pm13x', 'voice/pm13y', 'voice/pm13z', ...[1, 2, 3, 4, 5, 6, 7, 8].map((i) => 'voice/n_k' + i), 'voice/n_s21', 'voice/n_s22', 'voice/n_s23', 'voice/n_s24', ...[1, 2, 3, 4, 5, 6].map((i) => 'voice/n_q' + i), ...[1, 2, 3, 4, 5].map((i) => 'voice/n_r' + i), ...[1, 2, 3, 4, 5, 6, 7, 8].map((i) => 'voice/n_c' + i), ...Array.from({ length: 10 }, (_, i) => 'voice/mn' + (i + 1)),
   ...[1, 2, 3, 4, 5, 6].flatMap((i) => ['voice/v' + i + 'a', 'voice/v' + i + 'b']),
   ...Array.from({ length: 15 }, (_, i) => ['k', 'j', 'b'].map((v) => 'voice/t' + (i + 1) + v)).flat(), 'voice/p1', 'voice/p2', 'voice/p3', 'voice/p4', ...Array.from({ length: 9 }, (_, i) => 'voice/n_g' + (i + 1)), ...Array.from({ length: 20 }, (_, i) => 'voice/n_s' + (i + 1)),
@@ -1633,8 +1633,8 @@ const sfx = {
 const VOICE_RATE = { f: 1, m: 1, k: 1 };
 // a child who hears the present land: twelve lines in three voices, never the same line twice running
 const THANKS = ['サンタさん、ありがとう！', 'やったー！プレゼントだ！', 'わあ、サンタさん来てくれた！', 'サンタさん、だいすき！', 'ママ！サンタさん来たよ！', 'ほんとにいたんだ！', 'これ、欲しかったやつだ！',
-  'すごい！煙突から落ちてきた！', '開けていい？ねえ、開けていい？', 'メリークリスマス、サンタさん！', '来年も来てね！', 'わーい！おっきい箱！', '欲しかったSwitch2だ！', 'やった〜！12歳なのにサンタさんがGTA6届けてくれた！', 'えー、現金がよかった'];
-const PARENTS = [['p1', 'よかったね。さあ、もう寝なさい', 'f'], ['p2', '誰が置いたんだ、これ', 'm'], ['p3', 'あらあら、今年も来たのね', 'f'], ['p4', '静かにしなさい、夜中だぞ', 'm']];
+  'すごい！煙突から落ちてきた！', '開けていい？ねえ、開けていい？', 'メリークリスマス、サンタさん！', '来年も来てね！', 'わーい！おっきい箱！', '欲しかったSwitch2だ！', 'やった〜！サンタさんがグラセフ届けてくれた！', 'えー、現金がよかった'];
+const PARENTS = [['p1', 'よかったね。さあ、もう寝なさい', 'f'], ['p3', 'あらあら、今年も来たのね', 'f']];
 // what passers-by say when Santa walks up to them
 const PED_F = ['え、サンタ？', 'なんで覆面してるの？', 'メリークリスマス！', 'ねえ、あれ本物？', '写真、撮っていいですか？', 'トナカイはどうしたの？', 'うちにも来てくれる？', 'なんか、怖いんだけど', 'その袋、何が入ってるの？', '寒くないの、その格好', 'ちょっと、近いんだけど', 'やだ、サンタが走ってる'];
 const PED_M = ['お、サンタだ', 'おい、なんだその覆面', 'メリークリスマス、兄弟', 'コスプレ、気合い入ってんな', 'プレゼントくれよ', 'ソリはどうした？', '今年はいい子にしてたぞ', '関わらない方がよさそうだな', 'その袋、怪しくないか？', '仕事中か。お疲れさん', 'おい、ぶつかるなよ', 'サンタも大変だな', '写真、1枚いいっすか？'];
@@ -1643,8 +1643,9 @@ const CHATTY = 1.2;                   // how talkative everybody is: 1 was the e
 const runRoll = { indoor: false, kid: false, fast: false };      // decided at the start of each game: whether these once-a-night moments happen at all
 const usedLines = new Set();        // every line already heard in this run: nothing is said twice
 const once = (id) => (usedLines.has(id) ? false : (usedLines.add(id), true));
+const DEAD = { pf: [17], pm: [8, 9, 10, 11, 15, 18, 21], mf: [3], mm: [3] };      // lines taken out of the game
 function draw1(key, n) {            // numbers 1..n in shuffled order, each once per run; 0 when they are all used
-  const b = (bags[key] ??= Array.from({ length: n }, (_, i) => i + 1).sort(() => Math.random() - 0.5));
+  const b = (bags[key] ??= Array.from({ length: n }, (_, i) => i + 1).filter((i) => !(DEAD[key] || []).includes(i)).sort(() => Math.random() - 0.5));
   return b.length ? b.pop() : 0;
 }
 function newRunVoices() { usedLines.clear(); for (const k in bags) delete bags[k]; megaBag = null; convoBag = null; megaNext = 0; convoNext = 0; mutterNext = 0; mornNext = 0; indoorNext = 12; adNext = 0; heaveNext = 0; fastT = 0;
@@ -1665,9 +1666,9 @@ function thanks() {
 const TALK = {
   first: [['a1', 'え、何の音？', 'f'], ['a2', 'ねえ、今の聞こえた？', 'f'], ['a3', '何か落ちてきた？', 'k'], ['a4', '屋根で何か音がしたぞ', 'm'], ['a5', 'ドスンって言ったよね？', 'f'], ['a6', '何が起きたの？', 'k']],
   more: [['b1', '雪が落ちただけじゃない？', 'm'], ['b2', 'いや、歩いてる音がする', 'f'], ['b3', '猫にしては重すぎるよ', 'f'], ['b4', 'まさか泥棒じゃないよね', 'f'], ['b5', 'サンタさんかな！', 'k'],
-    ['b6', 'サンタさんはまだ来ない時間でしょ', 'f'], ['b7', '煙突のほうから聞こえる', 'm'], ['b8', 'テレビ消して。静かに', 'f'], ['b9', '気味が悪いな', 'm'], ['b10', 'トナカイの足音かもよ！', 'k'],
-    ['b11', '変なこと言わないの', 'f'], ['b12', '天井がミシミシ言ってる', 'm'], ['b13', '去年、屋根を直したばかりなのに', 'm'], ['b14', '警察、呼んだほうがいい？', 'f'], ['b15', '大げさだよ。まだ何も', 'm'],
-    ['b16', 'ほら、また動いた', 'f'], ['b17', '絶対に誰かいるって', 'f'], ['b18', '窓の鍵、全部閉めた？', 'm'], ['b19', 'ケーキ食べてる場合じゃないって', 'f'], ['b20', 'お隣さんじゃないの？', 'm'],
+    ['b7', '煙突のほうから聞こえる', 'm'], ['b8', 'テレビ消して。静かに', 'f'], ['b9', '気味が悪いな', 'm'],
+    ['b12', '天井がミシミシ言ってる', 'm'], ['b13', '去年、屋根を直したばかりなのに', 'm'], ['b14', '警察、呼んだほうがいい？', 'f'], ['b15', '大げさだよ。まだ何も', 'm'],
+    ['b16', 'ほら、また動いた', 'f'], ['b17', '絶対に誰かいるって', 'f'], ['b18', '窓の鍵、全部閉めた？', 'm'], ['b19', 'ケーキ食べてる場合じゃないって', 'f'],
     ['b21', 'こんな夜中に屋根に登る人がいる？', 'f'], ['b22', '電気、消したほうがいいかな', 'k']],
   go: [['c1', 'ちょっと見てくる', 'm'], ['c2', '懐中電灯、どこだっけ', 'm']],
   stay: [['c3', '危ないからやめなよ', 'f']],
@@ -1724,19 +1725,19 @@ function hitCry(o) {                 // the moment somebody is struck: a short c
 // Santa himself: grunts when hit (no subtitle) and, now and then, a remark about how the night is going
 const SANTA_RATE = 0.94;            // played a touch slow, for a lower voice
 const SANTA = {
-  crashPole: [['k1', '誰だ、ここに柱立てたの'], ['k2', '保険、入ってねえぞ'], ['k3', 'トナカイなら避けてた'], ['k4', '修理代、経費で落ちるか？'], ['k7', 'ソリより頑丈で助かった'], ['k8', 'くそ、凍ってやがる']],
-  crashWall: [['k5', '今のは壁が悪い'], ['k6', 'この家、去年はなかったぞ'], ['k2', '保険、入ってねえぞ'], ['k3', 'トナカイなら避けてた'], ['k4', '修理代、経費で落ちるか？'], ['k7', 'ソリより頑丈で助かった'], ['k8', 'くそ、凍ってやがる']],
+  crashPole: [['k1', '誰だ、ここに柱立てたの'], ['k3', 'トナカイなら避けてた'], ['k7', 'ソリより頑丈で助かった']],
+  crashWall: [['k5', '今のは壁が悪い'], ['k6', 'この家、去年はなかったぞ'], ['k3', 'トナカイなら避けてた'], ['k7', 'ソリより頑丈で助かった']],
   late: [[21, 'やべえ、時間がねぇ'], [1, 'クソっ、間に合わねー'], [2, '時間がねえ…'], [3, '夜が明けちまう'], [22, 'あと10秒…くそっ'], [23, '急げ、急げ…！'], [24, '待て、太陽。まだだ']],
   shot: [[4, 'こんなに頑張ってるっていうのに、どいつもこいつも'], [5, 'プレゼント配ってるだけだろうが！'], [6, 'サンタを撃つな、バチ当たりが']],
-  steal: [[8, 'トナカイよりマシだな']],
-  done: [[9, '一丁あがり'], [10, 'メリークリスマス、クソガキども'], [11, '次だ、次'], [19, '来年は絶対、宅配便に頼む'], [20, '腰にくるな、この仕事']],
+  steal: [],
+  done: [[9, '一丁あがり'], [11, '次だ、次'], [19, '来年は絶対、宅配便に頼む'], [20, '腰にくるな、この仕事']],
   cops: [[12, 'また警察かよ'], [13, '年に1度の仕事だぞ。邪魔すんな']],
   ranOver: [[14, '…見なかったことにしよう'], [15, '道の真ん中、歩くなよ']],
   gun: [[16, 'いいプレゼントだ']],
   bleeding: [[17, 'くそ、血が止まらねえ']],
   fire: [[18, 'やべえ、燃えてる']],
 };
-const SANTA2 = {"rpg": [["s_rpg1", "今夜は打ち上げ花火だぜ。"], ["s_rpg2", "派手にいくか。"], ["s_rpg3", "煙突掃除にはデカすぎるな。"], ["s_rpg4", "特大のクリスマスクラッカーだ。"]], "gun": [["s_gun1", "サンタにも護身は要る。"], ["s_gun2", "袋が重くなるな。"], ["s_gun3", "これは悪い子用だ。"], ["s_gun4", "これは配らねえ。俺のだ。"], ["s_gun5", "弾も入ってる。気が利くな。"]], "hitCop": [["s_hitCop1", "邪魔だ、邪魔だ、邪魔だ！"], ["s_hitCop2", "どけ、配達中だ！"], ["s_hitCop3", "道をあけろ！"], ["s_hitCop4", "妨害してるのはそっちだ！"], ["s_hitCop5", "パトカーってのは脆いな。"], ["s_hitCop6", "追ってくるからだ！"]], "hitCar": [["s_hitCar1", "悪いな、急いでる。"], ["s_hitCar2", "前見て走れ！"], ["s_hitCar3", "ウインカーぐらい出せ。"], ["s_hitCar4", "ソリなら飛び越えてた。"], ["s_hitCar5", "修理代はサンタ協会に請求しろ。"]], "steal": [["s_steal1", "暖房は効くのか、これ。"], ["s_steal2", "ソリの代わりだ、文句言うな。"], ["s_steal3", "クリスマスだ、譲り合え。"], ["s_steal5", "ガソリンは入ってるな。よし。"], ["s_steal6", "シートが冷てえ。"]], "done": [["s_done1", "あと何軒だ。"], ["s_done2", "最近の煙突は細いんだよ。"], ["s_done3", "いい子にしてたな。たぶん。"], ["s_done4", "配達完了！次！"], ["s_done5", "靴下ぐらい吊っとけ。"], ["s_done7", "メリークリスマス。寝てろ。"], ["s_done8", "これで少しは取り返した。"], ["s_done9", "よし、入った。"], ["s_done10", "受け取れ。"], ["s_done11", "星5レビュー、頼んだぞ"], ["s_done12", "置き配でいいよな"], ["s_done13", "再配達はしねえぞ"]], "cops": [["s_cops1", "サイレンがうるせえな。"], ["s_cops2", "クリスマスに仕事熱心だな。"], ["s_cops3", "星が増えたか。ツリーにでも飾っとけ。"], ["s_cops4", "また増えやがった。"], ["s_cops5", "追ってくるな、トナカイじゃあるまいし。"]], "shot": [["s_shot1", "赤い服でよかった。血が目立たねえ。"], ["s_shot2", "サンタ保険は効かねえんだぞ！"], ["s_shot3", "撃つな、中身が割れる！"], ["s_shot4", "当たってる、当たってるって！"]], "kill": [["s_kill1", "悪い子リスト、1人減った。"], ["s_kill2", "先に撃ったのはそっちだ。"], ["s_kill3", "来年のプレゼントは無しだ。"], ["s_kill4", "ほら、静かになった。"]], "boom": [["s_boom1", "メリークリスマス！"], ["s_boom2", "ちょっと派手すぎたか。"], ["s_boom3", "冬の花火もいいもんだ。"], ["s_boom4", "片付けは警察に任せる。"], ["s_boom5", "暖まるな。"], ["s_boom6", "クリスマスカラーだ。赤い。"]], "high": [["s_high1", "いい眺めだ。"], ["s_high2", "高えな。ソリが恋しい。"], ["s_high3", "煙突はどこだ、煙突は。"]], "cache": [["s_cache1", "誰の忘れ物だ？もらっとく。"], ["s_cache2", "屋根の上に荷物か。助かる。"], ["s_cache3", "時間の足しになるな。"]], "medkit": [["s_medkit1", "生き返る。"], ["s_medkit2", "絆創膏で十分だ。"], ["s_medkit3", "まだやれる。"]], "roof": [["s_roof1", "えっと、ここの家は何だっけな？"]], "w_pistol": [["s_wpistol1", "グロック17か。安全装置は引き金に付いてる。つまり、無いも同然だ"]], "w_smg": [["s_wsmg1", "ウージーか。毎分600発。プレゼントより早く配れる"]], "w_shotgun": [["s_wshotgun1", "レミントン870。ポンプを引く音だけで、だいたい片が付く"]], "w_ak": [["s_wak1", "AK-47。雪でも泥でも動く。トナカイより頼りになる"]], "w_minigun": [["s_wminigun1", "ミニガンだと？毎分3000発。どこがミニなんだ"]], "pump": [["s_pump1", "今年のイルミネーションは派手だな"]], "fast": [["s_fast1", "トナカイより早ぇぜ"]], "ad": [["s_ad1", "システムアイ？なんか聞いたことある名前の会社だな"]], "start": [["s_start1", "20軒だ。夜明けまでに片付ける。"], ["s_start2", "さあ、仕事だ。"], ["s_start4", "こんな時間にUber走ってねぇしなぁ"]], "half": [["s_half1", "半分だ。悪くねえ。"], ["s_half2", "あと10軒。"]], "almost": [["s_almost1", "あと少しだ。"], ["s_almost2", "もうひと息だ。"]], "morning": [["s_morning1", "朝か。終わったな。"], ["s_morning2", "コーヒーが飲みてえ。"], ["s_morning3", "帰りはどうするかな。"], ["s_morning5", "静かな朝だ。"], ["s_morning6", "来年はもっと早く出る。"]]};
+const SANTA2 = {"rpg": [["s_rpg1", "今夜は打ち上げ花火だぜ。"], ["s_rpg2", "派手にいくか。"], ["s_rpg4", "特大のクリスマスクラッカーだ。"]], "gun": [["s_gun3", "これは悪い子用だ。"], ["s_gun4", "これは配らねえ。俺のだ。"], ["s_gun5", "弾も入ってる。気が利くな。"]], "hitCop": [["s_hitCop1", "邪魔だ、邪魔だ、邪魔だ！"], ["s_hitCop2", "どけ、配達中だ！"], ["s_hitCop3", "道をあけろ！"], ["s_hitCop4", "妨害してるのはそっちだ！"]], "hitCar": [["s_hitCar1", "悪いな、急いでる。"], ["s_hitCar2", "前見て走れ！"], ["s_hitCar3", "ウインカーぐらい出せ。"], ["s_hitCar4", "ソリなら飛び越えてた。"]], "steal": [["s_steal1", "暖房は効くのか、これ。"], ["s_steal5", "ガソリンは入ってるな。よし。"], ["s_steal6", "シートが冷てえ。"]], "done": [["s_done1", "あと何軒だ。"], ["s_done3", "いい子にしてたな。たぶん。"], ["s_done4", "配達完了！次！"], ["s_done5", "靴下ぐらい吊っとけ。"], ["s_done7", "メリークリスマス。寝てろ。"], ["s_done9", "よし、入った。"], ["s_done10", "受け取れ。"], ["s_done11", "星5レビュー、頼んだぞ"], ["s_done12", "置き配でいいよな"], ["s_done13", "再配達はしねえぞ"]], "cops": [["s_cops1", "サイレンがうるせえな。"], ["s_cops3", "星が増えたか。ツリーにでも飾っとけ。"], ["s_cops4", "また増えやがった。"], ["s_cops5", "追ってくるな、トナカイじゃあるまいし。"]], "shot": [["s_shot3", "撃つな、中身が割れる！"]], "kill": [["s_kill1", "悪い子リスト、1人減った。"], ["s_kill3", "来年のプレゼントは無しだ。"]], "boom": [["s_boom1", "メリークリスマス！"], ["s_boom3", "冬の花火もいいもんだ。"], ["s_boom4", "片付けは警察に任せる。"], ["s_boom5", "暖まるな。"], ["s_boom6", "クリスマスカラーだ。赤い。"]], "high": [["s_high1", "いい眺めだ。"], ["s_high2", "高えな。ソリが恋しい。"]], "cache": [["s_cache1", "誰の忘れ物だ？もらっとく。"], ["s_cache2", "屋根の上に荷物か。助かる。"], ["s_cache3", "時間の足しになるな。"]], "medkit": [["s_medkit1", "生き返るぜ。"], ["s_medkit2", "絆創膏で十分だ。"], ["s_medkit3", "まだやれる。"]], "roof": [["s_roof1", "えっと、ここの家は何だっけな？"]], "w_smg": [["s_wsmg1", "ウージーか。毎分600発。プレゼントより早く配れるぜ"]], "pump": [["s_pump1", "今年のイルミネーションは派手だな"]], "fast": [["s_fast1", "トナカイより早ぇぜ"]], "ad": [["s_ad1", "システムアイ？なんか聞いたことある名前の会社だな"]], "start": [["s_start1", "20軒だ。夜明けまでに片付ける。"], ["s_start2", "さあ、仕事だ。"], ["s_start4", "こんな時間にUber走ってねぇしなぁ"]], "half": [["s_half1", "半分だ。悪くねえ。"], ["s_half2", "あと10軒。"]], "almost": [["s_almost1", "あと少しだ。"], ["s_almost2", "もうひと息だ。"]], "morning": [["s_morning1", "朝か。終わったな。"], ["s_morning2", "コーヒーが飲みてえ。"], ["s_morning3", "帰りはどうするかな。"], ["s_morning5", "静かな朝だ。"], ["s_morning6", "来年はもっと早く出る。"]], "copBoom": [["s_hitCop5", "パトカーってのは脆いな。"]], "jack": [["s_steal3", "クリスマスだ、譲り合え。"]], "killNear": [["s_shot1", "赤い服でよかった。血が目立たねえ。"]]};
 let santaQuiet = 0, gruntQuiet = 0;
 // one of the later lines for the moment: each is heard once a night; `force` says it whatever else is going on
 function santaLine(kind, chance = 1, force = false) {
@@ -1840,8 +1841,8 @@ function megaphone() {
 }
 // two passers-by near Santa exchange a couple of lines: [who speaks first, their voice, text, who answers, voice, text]
 const CONVO = [[1, 'f', 'a', '今年もサンタ、来るかな', 'm', 'x', 'さあな。うち、煙突ないし'], [2, 'm', 'y', '雪、積もりそうだな', 'f', 't', 'あとで雪かき、お願いね'], [3, 'f', 't', 'ケーキ、買い忘れた！', 'm', 'x', 'この時間じゃ、もう無理だろ'],
-  [4, 'm', 'x', 'さっき、パトカー多くなかったか？', 'f', 'a', '物騒ね、クリスマスなのに'], [5, 'f', 'a', 'プレゼント、もう隠した？', 'm', 'y', '車のトランクに入れてある'], [6, 'm', 'y', 'あのサンタ、やけにガタイいいな', 'f', 't', 'しっ、目を合わせないで']];
-const CONVO2 = [[7, "f", "a", "ツリーの飾り、今年も派手ね", "m", "y", "電気代が心配になるな"], [8, "m", "x", "ガソリン、また値上がりしたぞ", "f", "t", "歩けばいいじゃない"], [9, "f", "g", "あの店、もう開いてる？", "m", "z", "まだだろ。早すぎる"], [10, "m", "y", "雪だるま、誰が作ったんだ？", "f", "a", "学校の子たちじゃない？"], [11, "f", "t", "屋台のホットワイン、飲んだ？", "m", "x", "3杯目だ"], [12, "m", "z", "給水塔、また落書きされてたぞ", "f", "g", "元気な子がいるのね"], [13, "f", "a", "サンタって、煙突ない家はどうするの？", "m", "z", "窓じゃないか。知らんけど"], [14, "m", "x", "教会の鐘、鳴らないな", "f", "g", "寒くて凍ってるのよ"], [15, "f", "t", "手袋、片方なくした", "m", "y", "雪が解けたら出てくるさ"], [16, "m", "y", "駐車場、いつも満車だな", "f", "t", "みんな買い物よ、プレゼントの"], [17, "f", "g", "ドーナツ屋、行列だったわ", "m", "x", "並ぶ価値はあるぞ、あそこは"], [18, "m", "z", "寒いな。帰って寝たい", "f", "a", "まだ用事が残ってるでしょ"], [19, "f", "a", "さっき、空に何か光らなかった？", "m", "x", "飛行機だろ。たぶんな"], [20, "m", "y", "子供がまだ起きてるんだ", "f", "g", "そりゃ楽しみで眠れないわよ"]];
+  [4, 'm', 'x', 'さっき、パトカー多くなかったか？', 'f', 'a', '物騒ね、クリスマスなのに'], [5, 'f', 'a', 'プレゼント、もう隠した？', 'm', 'y', '車のトランクに入れてある']];
+const CONVO2 = [[7, "f", "a", "ツリーの飾り、今年も派手ね", "m", "y", "電気代が心配になるな"], [8, "m", "x", "ガソリン、また値上がりしたぞ", "f", "t", "歩けばいいじゃない"], [10, "m", "y", "雪だるま、誰が作ったんだ？", "f", "a", "学校の子たちじゃない？"], [11, "f", "t", "屋台のホットワイン、飲んだ？", "m", "x", "3杯目だ"], [12, "m", "z", "給水塔、また落書きされてたぞ", "f", "g", "元気な子がいるのね"], [13, "f", "a", "サンタって、煙突ない家はどうするの？", "m", "z", "窓じゃないか。知らんけど"], [14, "m", "x", "教会の鐘、鳴らないな", "f", "g", "寒くて凍ってるのよ"], [15, "f", "t", "手袋、片方なくした", "m", "y", "雪が解けたら出てくるさ"], [16, "m", "y", "駐車場、いつも満車だな", "f", "t", "みんな買い物よ、プレゼントの"], [17, "f", "g", "ドーナツ屋、行列だったわ", "m", "x", "並ぶ価値はあるぞ、あそこは"], [18, "m", "z", "寒いな。帰って寝たい", "f", "a", "まだ用事が残ってるでしょ"], [19, "f", "a", "さっき、空に何か光らなかった？", "m", "x", "飛行機だろ。たぶんな"], [20, "m", "y", "子供がまだ起きてるんだ", "f", "g", "そりゃ楽しみで眠れないわよ"]];
 const PED_F2 = ["その白いの、マスク？", "サンタって走るんだ", "握手してください", "ソリ、あそこで壊れてたわよ", "子供が見たら泣くわよ、それ", "ヒゲ、本物？", "今年は遅かったのね", "え、こっち来る", "あれ、不法侵入するって話題のTikTokで有名なサンタじゃない？", "え？ちょっと待って？今サンタが走ってんだけど、動画撮りたいんだけど"];
 const PED_M2 = ["おう、派手にやってるな", "マスクの下、見せてくれよ", "ソリ、公園に落ちてたぞ", "サンタ、腹減ってないか？", "その袋、重そうだな", "いい体してんな、じいさん", "配達、間に合うのか？", "こっち見んなよ"];
 const MUTTER_F = ["もしもし？今、帰るとこ", "寒っ…", "ケーキ、予約しといてよかった", "あ、雪", "プレゼント、どこに隠そう", "靴、濡れちゃった", "はあ、やっと終わった", "コーヒー飲みたい", "あのツリー、きれい", "早く帰ろ", "電話、出ないなあ", "手が冷たい"];
@@ -1887,7 +1888,7 @@ function adSeen() {
   }
 }
 // walking past a house, something overheard through the wall: each line once a night
-const INDOOR = [['in1', '明日のアドベントカレンダー、何にしよう？']];
+const INDOOR = [];
 let indoorNext = 12;
 function indoor() {
   if (!runRoll.indoor || game.mode !== 'play' || game.free || game.clock < indoorNext || voiceBusy() || game.home || player.car || player.roof || player.climb) return;
@@ -2231,7 +2232,7 @@ function stealLine(c) {
     const left = [2, 3, 4, 5, 6].filter((i) => !usedLines.has('q' + i) && (crew || (i !== 2 && i !== 6)));
     if (left.length) { n = pick(left); usedLines.add('q' + n); }
   }
-  if (!n) { if (Math.random() < 0.25) santaLine('steal', 1); return 0; }
+  if (!n) { if (crew && Math.random() < 0.3) santaLine('jack', 1); else if (Math.random() < 0.25) santaLine('steal', 1); return 0; }      // pulling somebody out: "it is Christmas, share"
   const len = santaSound('n_q' + n, 1.45);
   toast('「' + STEAL_LINES[n - 1] + '」', 'say');
   santaQuiet = Math.max(santaQuiet, game.clock + 8);
@@ -3100,7 +3101,7 @@ function killPerson(o, vx, vz, how) {
   game.kills++; game.crime += 3;
   alarm(o.x, o.z, 28);
   if (game.mode === 'play') toast('ひき逃げ ×' + game.kills, 'bad');
-  sfx.body(); game.shake = Math.max(game.shake, 0.35); if (how !== 'shot' && player.car) santaSays('ranOver', 0.3); else if (how === 'shot') santaLine('kill', 0.25);
+  sfx.body(); game.shake = Math.max(game.shake, 0.35); if (how !== 'shot' && player.car) santaSays('ranOver', 0.3); else if (how === 'shot') santaLine(Math.hypot(o.x - player.x, o.z - player.z) < 5 && !(bags.s2_killNear && !bags.s2_killNear.length) ? 'killNear' : 'kill', 0.25);      // up close: the red suit hides the blood
 }
 function flyBody(o, dt) {       // thrown through the air, then left lying in the snow
   const f = o.fly;
@@ -3179,9 +3180,10 @@ function addDamage(c, n) {
 }
 function blowUp(c) {
   Object.assign(c, { wreck: true, fuse: 0, vx: 0, vz: 0 });
+  const cop = c.police && !(bags.s2_copBoom && !bags.s2_copBoom.length);      // a police car going up has its own remark
   if (c.police) { c.police = false; c.ai = null; game.crime += 2; }
   c.mesh.traverse((o) => { if (o.isMesh && o.material !== GLASS) { o.userData.mat ??= o.material; o.material = lam(0x151517); } });
-  explode(c.x, c.z);
+  explode(c.x, c.z, cop ? 'copBoom' : 'boom');
   wreckage(c.x, 1.2, c.z, 8); fires.push({ x: c.x, z: c.z, t: 0, life: 10 });
   const d = Math.hypot(player.x - c.x, player.z - c.z);
   if (game.mode === 'play' && (player.car === c || (!player.car && d < 6))) {      // Santa goes up with it
@@ -3322,10 +3324,10 @@ function disable(c, time, ix, iz) {
   c.node = null; c.ai = null;
   game.crime += 1;
 }
-function explode(x, z) {
+function explode(x, z, say = 'boom') {
   let n = 0;
   for (const p of pumps) if (!p.dead && p.fuse < 0 && Math.hypot(p.x - x, p.z - z) < 9) p.fuse = rand(0.15, 0.6);      // petrol pumps nearby go up a moment later
-  if (Math.hypot(x - player.x, z - player.z) < 45) setTimeout(() => santaLine('boom', 0.45), 800);
+  if (Math.hypot(x - player.x, z - player.z) < 45) setTimeout(() => santaLine(say, 0.45), 800);
   for (const c of police) {
     const dx = c.x - x, dz = c.z - z, d = Math.hypot(dx, dz);
     if (!c.police || d > 10) continue;
@@ -3529,7 +3531,7 @@ function updateWeapons(dt, playing) {
       player.weapon = have;
       ringFx(player.x, player.y + 0.15, player.z, w.color, 5); ringFx(player.x, player.y + 0.15, player.z, 0xffffff, 3);       // a flash round Santa and a click as he takes it
       for (let k = 0; k < 14; k++) puff(player.x + rand(-0.8, 0.8), player.y + rand(0.4, 1.8), player.z + rand(-0.8, 0.8), 1, 0.85, 0.4, rand(2, 6), 0.45);
-      play('pickup', 0.9); pop('weapon'); if (w.rocket) santaLine('rpg', 0.4); else if (!(SANTA2['w_' + p.type] && santaLine('w_' + p.type, 0.4))) santaSays('gun', 0.5);
+      play('pickup', 0.9); pop('weapon'); if (w.rocket) santaLine('rpg', 0.4); else if (Math.random() < 0.3) { if (!(SANTA2['w_' + p.type] && Math.random() < 0.2 && santaLine('w_' + p.type, 1))) santaSays('gun', 1); }      // the line about this very gun is one among the gun lines, no likelier than the rest
       toast(w.name, 'good');
       note(660, 0, 0.1, 'square', 0.07); note(990, 0.09, 0.16, 'square', 0.07);
       scene.remove(p.g); pickups.splice(i, 1);
@@ -3637,7 +3639,7 @@ function updateTown(dt) {
 }
 // Santa on the roof of a lived-in house: the people inside hear him, talk about it, and eventually someone comes out to look.
 function updateHome(dt) {
-  const on = game.mode === 'play' && player.roof && player.roof.home && !player.roof.alerted ? player.roof : null;
+  const on = game.mode === 'play' && player.roof && player.roof.home && !player.roof.alerted && wantedLevel() < 2 ? player.roof : null;      // with sirens all over town nobody wonders about a noise on the roof
   let st = game.home;
   if (on && (!st || st.house !== on) && !(on.quiet > game.clock)) {
     const heard = Math.random() < 0.65;                 // they do not always notice the landing
