@@ -161,7 +161,8 @@ const SNOW = 0xf2f6ff;
 // people: animated characters by Quaternius · trees and props: Kenney Holiday Kit
 const MODELS = {}, MAT = {}, CLIPS = {}, CLIPS_F = {}, CLIPS_S = {}, CLIPS_M1 = {};      // CLIPS_M1: the bearded passer-by's own set (walk, run, idle, death...)
 // realistic townspeople and police, all on the same kind of skeleton as the stout Santa (credits in assets/models/SOURCES.txt)
-const MX = ['mx_man1', 'mx_man2', 'mx_woman1', 'mx_cop', 'mx_swat'], MX_PEDS = ['mx_man1', 'mx_man2', 'mx_man2', 'mx_woman1', 'mx_woman1'];      // CLIPS_S: the stout Santa's own walk, run, wave and standing loop      // CLIPS_F: the same moves made for the women's skeleton, whose arms rest differently
+const PEOPLE_M = ['p_dude', 'p_gordon', 'p_daren', 'p_daniel', 'p_jamal', 'p_antony'], PEOPLE_F = ['p_jessica', 'p_clare', 'p_katrin', 'p_kelly', 'p_veronica'];      // eleven more townspeople ("LOD Man/Lady" characters by Egunoff, CC BY 4.0)
+const MX = ['mx_man1', 'mx_man2', 'mx_woman1', 'mx_cop', 'mx_swat', ...PEOPLE_M, ...PEOPLE_F], MX_PEDS = ['mx_man1', 'mx_man2', 'mx_woman1', ...PEOPLE_M, ...PEOPLE_F];      // CLIPS_S: the stout Santa's own walk, run, wave and standing loop      // CLIPS_F: the same moves made for the women's skeleton, whose arms rest differently
 const HUMANS = [];      // the earlier stylised townspeople are no longer loaded: everyone is one of the MX characters below
 const CAR_MODELS = ['Car', 'Car2', 'Car3', 'Car4', 'Car5', 'Car5_Police', 'Car5_Taxi', 'Car8', 'Wheel'];
 const texLoader = new THREE.TextureLoader();
@@ -602,7 +603,8 @@ function makeFigure(coat, isSanta) {
   let lo = Infinity, hi = -Infinity;
   const v = new THREE.Vector3();
   m.traverse((o) => { if (o.isBone) { o.getWorldPosition(v); lo = Math.min(lo, v.y); hi = Math.max(hi, v.y); } });
-  const k = (isSanta ? 1.95 : 1.82) / (hi - lo);
+  const woman = name.includes('woman') || PEOPLE_F.includes(name);
+  const k = (isSanta ? 1.95 : (cop || swat) ? 1.82 : (woman ? 1.68 : 1.8) * rand(0.96, 1.05)) / (hi - lo);      // townspeople differ a little in height
   m.scale.setScalar(k);
   m.position.y = -lo * k;
   const g = new THREE.Group(), bone = {};
@@ -612,7 +614,8 @@ function makeFigure(coat, isSanta) {
     if (!o.isMesh) return;
     o.castShadow = true;
     o.frustumCulled = false;
-    if (mx && /^(material|Bottom|Shoes|toon)$/.test(o.material.name) && !cop && !swat) { o.material = o.material.clone(); o.material.color.set(pick(CLOTH_TINTS)); }      // the same few people in differently coloured clothes
+    if (mx && /^(material|Bottom|Shoes|toon|Topmat|Bottommat)$/.test(o.material.name) && !cop && !swat) { o.material = o.material.clone(); o.material.color.set(pick(CLOTH_TINTS)); }
+    if (mx && o.material.name === 'Hairmat') { o.material = o.material.clone(); o.material.color.set(pick([0xffffff, 0xffffff, 0x9a9590, 0x6e6a66])); }      // and some with darker hair      // the same few people in differently coloured clothes
     if (((isSanta && !stout) || cop) && !mx) {               // repainted: Santa is the suited man in red with a knitted mask; the police are the armoured man in navy
       const SANTA = { Suit: 0xc8202e, White: 0xf4f1ea, Tie: 0xf4f1ea, Black: 0x16161c, Skin: 0x6a6e7a, Hair: 0x6a6e7a, Eyebrows: 0x2a2c34, Eye: 0xf2efe8 };
       const mats = (Array.isArray(o.material) ? o.material : [o.material]).map((mt) => {
@@ -719,7 +722,7 @@ function makeFigure(coat, isSanta) {
     g.traverse((o) => { if (o.isMesh) o.castShadow = true; });
   }
   const dummy = () => ({ rotation: { x: 0 } });
-  g.userData = { stout, inner: m, innerY: m.position.y, mixer: new THREE.AnimationMixer(m), actions: {}, cur: '', curAction: null, rig: mx ? mxRig(name) : null, female: name.includes('woman'), legs: [dummy(), dummy()], arms: [dummy(), dummy()], hand, bone, runner: isSanta || cop || swat, gun: 0 };
+  g.userData = { stout, inner: m, innerY: m.position.y, mixer: new THREE.AnimationMixer(m), actions: {}, cur: '', curAction: null, rig: mx ? mxRig(name) : null, female: name.includes('woman') || PEOPLE_F.includes(name), legs: [dummy(), dummy()], arms: [dummy(), dummy()], hand, bone, runner: isSanta || cop || swat, gun: 0 };
   g.rotation.order = 'YXZ';       // yaw first, so tipping forwards follows the facing direction
   figures.push(g);
   act(g, 'Idle');
