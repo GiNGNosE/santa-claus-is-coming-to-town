@@ -812,6 +812,8 @@ function stuntDeck(bx, bz) {
   const z = bz + 6.5;
   RAMP = { x0: bx - 11.5, x1: bx - 4.5, z, hw: 2.3, h: 2.6 };
   DECK = { x: bx + 13, z, w: 11, d: 8.4, y: 7.2 };
+  DECK.roof = { x: DECK.x, z, w: DECK.w, d: DECK.d, eave: DECK.y, flat: DECK.y, home: false, bld: true };      // somewhere to stand once the car has brought him up: too high to climb from the ground
+  roofs.push(DECK.roof);
   const L = Math.hypot(RAMP.x1 - RAMP.x0, RAMP.h), m = box(scene, L, 0.16, RAMP.hw * 2, tiled(0xc98a22, ribMap, 4, 4), (RAMP.x0 + RAMP.x1) / 2, RAMP.h / 2 + 0.2, z);
   m.rotation.z = Math.atan2(RAMP.h, RAMP.x1 - RAMP.x0);
   for (const a of [-1, 1]) { box(town, 0.2, RAMP.h, 0.2, STEEL, RAMP.x1 - 0.15, RAMP.h / 2 + 0.2, z + a * (RAMP.hw - 0.2)); box(town, 0.2, RAMP.h / 2, 0.2, STEEL, (RAMP.x0 + RAMP.x1) / 2, RAMP.h / 4 + 0.2, z + a * (RAMP.hw - 0.2)); }
@@ -2572,7 +2574,7 @@ function updateVictims(dt) {
 function nearestCar() {
   let best = null, bd = 5.2;
   for (const c of cars) {
-    if (c.wreck || (c.tank && !c.cheat)) continue;
+    if (c.wreck || (c.tank && !c.cheat) || (c.y > 1) !== !!(player.roof && player.y > 1)) continue;      // only cars on the level he is standing on
     const d = Math.hypot(c.x - player.x, c.z - player.z);
     if (d < bd) { bd = d; best = c; }
   }
@@ -2580,16 +2582,23 @@ function nearestCar() {
 }
 function use() {
   if (game.mode !== 'play' || player.anim || player.climb) return;
-  if (player.roof) return;
+  if (player.roof) {                    // up on the deck he can get back into the car that brought him; on any other roof there is no car to get into
+    const c = DECK && player.roof === DECK.roof ? nearestCar() : null;
+    if (c) { player.car = c; player.roof = null; player.y = 0; c.stolen = true; c.doorA = 0; sfx.doorShut(); }
+    return;
+  }
   if (player.car && player.car.heli && player.car.alt > 0.6) { player.car.landing = !player.car.landing; return; }      // in the air: E brings it down (or cancels the landing), and he gets out once it has touched down
-  if (player.car && player.car.y > 0.8) return;      // in the air or up on the deck: no getting out
+  if (player.car && player.car.y > 0.8 && player.car.y !== DECK.y) return;      // in the air: no getting out
   if (player.car) {
     const c = player.car;
     player.car = null;
     if (c.sport && !c.wreck && !(c.fuse > 0) && wantedLevel() < 2) santaLine('revOut', 0.3);
     const p = carPoint(c, -2.4, c.S.seatZ - 0.4);
     player.x = p.x; player.z = p.z; player.h = c.h;
-    resolve(player, 0.5);
+    if (c.y > 0.8) {                    // on the deck: he steps out onto it
+      player.x = clamp(p.x, DECK.x - DECK.w / 2 + 0.8, DECK.x + DECK.w / 2 - 0.8); player.z = clamp(p.z, DECK.z - DECK.d / 2 + 0.8, DECK.z + DECK.d / 2 - 0.8);
+      player.roof = DECK.roof; player.y = DECK.y; player.rx = player.x; player.rz = player.z;
+    } else resolve(player, 0.5);
     c.doorA = DOOR_OPEN;
     sfx.doorOpen();
     santa.scale.setScalar(1);
@@ -4540,7 +4549,7 @@ function update(dt) {
     if (!player.roof) resolve(player, 0.5);
     for (const c of cars) {       // do not walk through cars
       const dx = player.x - c.x, dz = player.z - c.z, d = Math.hypot(dx, dz);
-      if (!player.roof && d < 2.1 && d > 1e-4) { player.x = c.x + (dx / d) * 2.1; player.z = c.z + (dz / d) * 2.1; }
+      if (!player.roof && !(c.y > 1) && d < 2.1 && d > 1e-4) { player.x = c.x + (dx / d) * 2.1; player.z = c.z + (dz / d) * 2.1; }
     }
     player.walk += Math.abs(v) * dt * 1.6;
     const sw = v ? Math.sin(player.walk) * 0.8 : 0;
