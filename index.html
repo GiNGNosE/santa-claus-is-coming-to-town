@@ -310,6 +310,9 @@
   #weapon .wrow { display: flex; align-items: baseline; gap: 12px; }
   #wname { font: italic 900 20px/1 var(--disp); letter-spacing: .06em; color: var(--gold); text-shadow: 2px 2px 0 #08080c; text-transform: uppercase; }
   #hud #wammo { font-size: 34px; margin: 0; }
+  /* while the models load: LOADING . .. ... */
+  #start:disabled::after { content: '...'; display: inline-block; overflow: hidden; vertical-align: bottom; width: 0; text-align: left; white-space: nowrap; animation: loadDots 1.3s steps(4, end) infinite; }
+  @keyframes loadDots { to { width: 1.6em; } }
 </style>
 </head>
 <body>
@@ -1388,6 +1391,6 @@
 <div id="viewer"><img id="viewImg" alt="photo with Santa"><a id="viewSave" class="save" download="santa-photo.jpg">DOWNLOAD</a></div>
 
 <script type="importmap">{ "imports": { "three": "./vendor/three.module.js" } }</script>
-<script type="module" src="./game.js?v=80"></script>
+<script type="module" src="./game.js?v=81"></script>
 </body>
 </html>

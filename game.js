@@ -334,6 +334,12 @@ ground.rotation.x = -Math.PI / 2;
 ground.receiveShadow = true;
 const roadC = (k) => -HALF + ROAD / 2 + k * PITCH;
 const blockPos = (i) => -HALF + ROAD + BLOCK / 2 + i * PITCH;
+// what stands on each block, rows north to south: h houses, p park, s shops, a flats, c church, g petrol station, l car park, y goods yard, S school (two blocks and the street between them)
+const PLAN = ['hhhhc', 'hahSS', 'ghpsh', 'hlsah', 'hhhhy'];
+const CLOSED = [{ k: 4, l: 1 }];      // streets taken out: the north-south street k, between cross streets l and l+1
+const roadIdx = (v) => Math.round((v + HALF - ROAD / 2) / PITCH);
+const edgeShut = (ax, az, bx, bz) => Math.abs(ax - bx) < 1 && CLOSED.some((c) => c.k === roadIdx(ax) && c.l === Math.min(roadIdx(az), roadIdx(bz)));
+const shutAt = (x, z) => CLOSED.some((c) => Math.abs(x - roadC(c.k)) < ROAD / 2 + 1 && z > roadC(c.l) + ROAD / 2 - 1 && z < roadC(c.l + 1) - ROAD / 2 + 1);
 
 for (let k = 0; k <= N; k++) {
   const c = roadC(k);
@@ -351,6 +357,10 @@ for (let k = 0; k <= N; k++) for (let l = 0; l <= N; l++) {
     if (k < N) box(town, 2.6, 0.04, 1.0, lam(0xaab3c6), cx + ROAD / 2 + 3, 0.045, cz + s * 2.3);
     if (l < N) box(town, 1.0, 0.04, 2.6, lam(0xaab3c6), cx + s * 2.3, 0.045, cz + ROAD / 2 + 3);
   }
+}
+for (const c of CLOSED) {      // the closed street is paved over and under snow like the blocks beside it
+  const z = (roadC(c.l) + roadC(c.l + 1)) / 2;
+  box(town, ROAD + 2.3, 0.16, BLOCK + 3, lam(0x8791a6), roadC(c.k), 0.08, z); box(town, ROAD + 3, 0.215, BLOCK + 2.3, lam(0xeaf0fb), roadC(c.k), 0.1075, z);
 }
 // town limits
 addCollider(0, -HALF - 5, HALF + 10, 5); addCollider(0, HALF + 5, HALF + 10, 5);
@@ -459,6 +469,374 @@ function pole(x, z, h) {
   addCollider(x, z, 0.25, 0.25);
 }
 
+// ---------- the rest of the town: shops, flats, a church, a school, a petrol station, yards ----------
+const WIN_LIT = GLASS_LIT.clone(), WIN_DARK = GLASS_DARK.clone();      // the house models' glass has no texture coordinates, so these boxes cannot share its material when the town is merged
+const roofs = [];        // every roof Santa can stand on: the houses, and the flat tops of everything built below
+const pumps = [], caches = [], lotCars = [];      // petrol pumps that go up, parcels left on high roofs, cars standing in yards [x, z, heading, type]
+function wallTex(draw) {
+  const c = document.createElement('canvas'); c.width = c.height = 512; draw(c.getContext('2d'), 512);
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = 8;
+  return t;
+}
+const bricks = (g, n) => {
+  g.fillStyle = '#a8a29a'; g.fillRect(0, 0, n, n);
+  for (let r = 0; r < 64; r++) for (let c = -1; c < 32; c++) { const v = 168 + Math.floor(rand(0, 70)); g.fillStyle = 'rgb(' + v + ',' + (v - 6) + ',' + (v - 12) + ')'; g.fillRect(c * 16 + (r % 2 ? 8 : 0) + 1, r * 8 + 1, 14, 6); }
+  const gr = g.createLinearGradient(0, 0, 0, n); gr.addColorStop(0, 'rgba(0,0,0,0.12)'); gr.addColorStop(0.3, 'rgba(0,0,0,0)'); g.fillStyle = gr; g.fillRect(0, 0, n, n);
+};
+// a facade of 4 x 4 windows, one cell 3 m wide and one storey (3.2 m) high; some rooms are lit
+const LIT = Array.from({ length: 16 }, () => Math.random() < 0.55);
+const eachWindow = (f) => { for (let r = 0; r < 4; r++) for (let c = 0; c < 4; c++) f(c * 128 + 34, r * 128 + 26, LIT[r * 4 + c]); };
+const facadeMap = wallTex((g, n) => {
+  bricks(g, n);
+  eachWindow((x, y, on) => {
+    g.fillStyle = '#f2ede4'; g.fillRect(x - 5, y - 5, 70, 82);
+    if (on) { const gr = g.createLinearGradient(0, y, 0, y + 72); gr.addColorStop(0, '#ffe2a0'); gr.addColorStop(1, '#e8a04a'); g.fillStyle = gr; } else g.fillStyle = '#10182a';
+    g.fillRect(x, y, 60, 72);
+    if (on) { g.fillStyle = 'rgba(150,60,40,0.55)'; g.fillRect(x, y, 13, 72); g.fillRect(x + 47, y, 13, 72); }
+    else { g.fillStyle = 'rgba(120,150,210,0.2)'; g.beginPath(); g.moveTo(x + 8, y + 72); g.lineTo(x + 40, y); g.lineTo(x + 54, y); g.lineTo(x + 22, y + 72); g.fill(); }
+    g.fillStyle = '#f2ede4'; g.fillRect(x + 28, y, 4, 72); g.fillRect(x, y + 34, 60, 4);
+    g.fillStyle = '#ffffff'; g.fillRect(x - 9, y + 76, 78, 7);
+  });
+});
+const facadeGlow = wallTex((g, n) => {
+  g.fillStyle = '#000'; g.fillRect(0, 0, n, n);
+  eachWindow((x, y, on) => {
+    if (!on) return;
+    g.fillStyle = '#ffb45e'; g.fillRect(x, y, 60, 72);
+    g.fillStyle = 'rgba(0,0,0,0.55)'; g.fillRect(x, y, 13, 72); g.fillRect(x + 47, y, 13, 72);
+    g.fillStyle = '#000'; g.fillRect(x + 28, y, 4, 72); g.fillRect(x, y + 34, 60, 4);
+  });
+});
+const FACADES = [0xb8705a, 0xcbb08c, 0x9aa0aa, 0x9c5c4a, 0xd9cfbc].map((c) => new THREE.MeshStandardMaterial({ color: c, map: facadeMap, emissive: 0xffffff, emissiveMap: facadeGlow, emissiveIntensity: 1.15, roughness: 0.92 }));
+const brickMap = wallTex(bricks);
+const ribMap = wallTex((g, n) => {
+  g.fillStyle = '#d8d8d8'; g.fillRect(0, 0, n, n);
+  for (let x = 0; x < n; x += 32) { g.fillStyle = 'rgba(0,0,0,0.28)'; g.fillRect(x, 0, 6, n); g.fillStyle = 'rgba(255,255,255,0.35)'; g.fillRect(x + 6, 0, 4, n); }
+  speckle(g, 2500, n, ['#000', '#fff'], 0.12);
+});
+const tiledMats = new Map();
+// a wall material whose texture is laid out in world space when the town is merged (see the merge step)
+function tiled(color, map = brickMap, tu = 12, tv = 12.8) {
+  const k = color + map.uuid;
+  if (!tiledMats.has(k)) { const m = new THREE.MeshStandardMaterial({ color, map, roughness: 0.9 }); m.userData.tile = [tu, tv]; tiledMats.set(k, m); }
+  return tiledMats.get(k);
+}
+const shopGlass = [0, 1].map(() => {
+  const t = wallTex((g, n) => {
+    const gr = g.createLinearGradient(0, 0, 0, n); gr.addColorStop(0, '#fff0c0'); gr.addColorStop(1, '#f0a850'); g.fillStyle = gr; g.fillRect(0, 0, n, n);
+    for (let s = 0; s < 3; s++) {
+      g.fillStyle = 'rgba(70,40,20,0.8)'; g.fillRect(0, 150 + s * 120, n, 8);
+      for (let x = 10; x < n; x += rand(28, 60)) { const h = rand(30, 80); g.fillStyle = pick(['rgba(160,40,40,0.75)', 'rgba(40,90,60,0.75)', 'rgba(60,60,120,0.7)', 'rgba(90,50,20,0.75)', 'rgba(230,230,240,0.6)']); g.fillRect(x, 150 + s * 120 - h, rand(14, 26), h); }
+    }
+    g.fillStyle = '#1f6a3a'; g.beginPath(); g.moveTo(80, 40); g.lineTo(130, 142); g.lineTo(30, 142); g.fill();
+    for (let i = 0; i < 12; i++) { g.fillStyle = pick(['#ff4040', '#ffe060', '#60d0ff']); g.beginPath(); g.arc(80 + rand(-1, 1) * 30, rand(70, 138), 4, 0, 6.3); g.fill(); }
+    g.fillStyle = '#2a2018'; for (let x = 0; x <= n; x += 170) g.fillRect(x - 4, 0, 8, n);
+    g.fillRect(0, 0, n, 10); g.fillRect(0, n - 10, n, 10);
+  });
+  const m = new THREE.MeshBasicMaterial({ map: t }); m.color.multiplyScalar(1.1);
+  return m;
+});
+const signMats = new Map();
+function signMat(text, fg = '#ffffff', bg = '#c8202a') {
+  const key = text + fg + bg;
+  if (signMats.has(key)) return signMats.get(key);
+  const c = document.createElement('canvas'); c.width = 512; c.height = 128;
+  const g = c.getContext('2d');
+  g.fillStyle = bg; g.fillRect(0, 0, 512, 128);
+  g.strokeStyle = fg; g.lineWidth = 6; g.strokeRect(9, 9, 494, 110);
+  g.fillStyle = fg; g.textAlign = 'center'; g.textBaseline = 'middle';
+  let px = 84; g.font = '900 ' + px + 'px "Arial Black", Impact, "Helvetica Neue", sans-serif';
+  const tw = g.measureText(text).width;
+  if (tw > 440) { px = Math.floor(px * 440 / tw); g.font = '900 ' + px + 'px "Arial Black", Impact, "Helvetica Neue", sans-serif'; }
+  g.fillText(text, 256, 68);
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8;
+  const m = new THREE.MeshBasicMaterial({ map: t }); m.color.multiplyScalar(1.15);
+  signMats.set(key, m);
+  return m;
+}
+function wallQuad(mat, w, h, x, y, z, ry, u0, v0, nu, nv) {
+  const geo = new THREE.PlaneGeometry(w, h), uv = geo.attributes.uv;
+  for (let i = 0; i < uv.count; i++) uv.setXY(i, u0 + uv.getX(i) * nu, v0 + uv.getY(i) * nv);
+  const m = new THREE.Mesh(geo, mat);
+  m.position.set(x, y, z); m.rotation.y = ry;
+  town.add(m);
+}
+const TRIM = lam(0x2a2e38), SNOWTOP = lam(0xeaf0fb), TARMAC = lam(0x454d61), STEEL = lam(0x8a9099), WOOD = lam(0x7a5230);
+const GROUNDS = [0x3a3f4c, 0x4a3a34, 0x2f4a44, 0x55506a, 0x5a4a3a].map((c) => lam(c));
+const PLAINS = [0xb8705a, 0xcbb08c, 0x9c5c4a, 0xd9cfbc, 0xa9b0b8];
+// a flat-roofed building; its roof is somewhere to stand
+function building(x, z, w, d, h, o = {}) {
+  const top = h + 0.1, base = o.shop ? 3.6 : 0;
+  if (o.plain) box(town, w, h, d, o.plain, x, 0.1 + h / 2, z);
+  else {
+    const mat = o.mat || pick(FACADES), hh = h - base, nv = Math.max(1, Math.round(hh / 3.2)), v0 = Math.floor(rand(0, 4)) / 4;
+    if (base) box(town, w, base, d, o.ground || pick(GROUNDS), x, 0.1 + base / 2, z);
+    for (const [ry, ww, px, pz] of [[0, w, x, z + d / 2], [Math.PI, w, x, z - d / 2], [Math.PI / 2, d, x + w / 2, z], [-Math.PI / 2, d, x - w / 2, z]])
+      wallQuad(mat, ww, hh, px, 0.1 + base + hh / 2, pz, ry, Math.floor(rand(0, 4)) / 4, v0, Math.max(1, Math.round(ww / 3)) / 4, nv / 4);
+  }
+  box(town, w + 0.3, 0.3, d + 0.3, TRIM, x, top + 0.05, z);          // cornice
+  box(town, w - 0.5, 0.14, d - 0.5, SNOWTOP, x, top + 0.2, z);         // snow lying on the roof
+  addCollider(x, z, w / 2, d / 2);
+  const r = { x, z, w, d, eave: top + 0.27, flat: top + 0.27, home: false, bld: true };
+  roofs.push(r);
+  if (!o.bare) {
+    for (let k = 0; k < 1 + Math.floor(w * d / 90); k++) {              // plant on the roof
+      const ax = x + rand(-1, 1) * (w / 2 - 1.6), az = z + rand(-1, 1) * (d / 2 - 1.6);
+      if (Math.random() < 0.6) box(town, 1.5, 0.9, 1.1, STEEL, ax, r.flat + 0.45, az);
+      else { mesh(town, CYL, STEEL, ax, r.flat + 0.5, az).scale.set(0.28, 1, 0.28); mesh(town, CONE, TRIM, ax, r.flat + 1.15, az).scale.set(0.45, 0.3, 0.45); }
+    }
+    if (h > 9 && Math.random() < 0.7) {                                 // a wooden water tank
+      const tx = x + pick([-1, 1]) * (w / 2 - 2.4), tz = z + pick([-1, 1]) * (d / 2 - 2.4);
+      for (const a of [-0.8, 0.8]) for (const b of [-0.8, 0.8]) box(town, 0.16, 1.3, 0.16, TRIM, tx + a, r.flat + 0.65, tz + b);
+      mesh(town, CYL, WOOD, tx, r.flat + 2.4, tz).scale.set(1.3, 2.2, 1.3);
+      mesh(town, CONE, SNOWTOP, tx, r.flat + 3.9, tz).scale.set(1.5, 0.8, 1.5);
+    }
+  }
+  return r;
+}
+const FACE = { n: [0, -1], s: [0, 1], e: [1, 0], w: [-1, 0] };
+// a box against one face of a building: `along` metres along the wall from its middle, `out` metres proud of it
+function onFace(b, face, wl, h, dp, mat, along, y, out) {
+  const [fx, fz] = FACE[face];
+  return box(town, fz ? wl : dp, h, fz ? dp : wl, mat, b.x + fx * (b.w / 2 + out) + (fz ? along : 0), y, b.z + fz * (b.d / 2 + out) + (fx ? along : 0));
+}
+const SHOPS = [['DINER', '#ffffff', '#c8202a'], ['LIQUOR', '#ffe14d', '#1b3a8c'], ['PAWN SHOP', '#111111', '#ffcf3a'], ['TOYS', '#ffffff', '#1f9d55'], ['PIZZA', '#ffffff', '#d2452a'],
+  ['DONUTS', '#ffffff', '#d8408a'], ['HARDWARE', '#ffffff', '#3a4250'], ['BAR', '#ff7ae0', '#14141c'], ['BOOKS', '#f6e7c0', '#5a3a22'], ['CAFE', '#ffffff', '#7a4a2a'], ['BAKERY', '#5a2a10', '#f6d9a0'],
+  ['RECORDS', '#ffe14d', '#22222a'], ['GUNS & AMMO', '#ffffff', '#5a1010'], ['FLOWERS', '#ffffff', '#b0407a'], ['CINEMA', '#ffe14d', '#7a1420'], ['BARBER', '#ffffff', '#23408c'], ['TATTOO', '#7af0c0', '#16161e']].sort(() => Math.random() - 0.5);
+let shopN = 0;
+const AWNINGS = [0xb8262e, 0x1f6f4a, 0x23408c, 0xd89a20, 0x7a2a5a].map((c) => lam(c));
+function shopfront(b, face, sign = SHOPS[shopN++ % SHOPS.length], roofSign = false) {
+  const [fx, fz] = FACE[face], len = fz ? b.w : b.d;
+  onFace(b, face, len - 3.4, 2.1, 0.12, pick(shopGlass), -1.0, 1.5, 0.02);
+  onFace(b, face, 1.3, 2.4, 0.14, lam(0x3a2a20), len / 2 - 1.2, 1.4, 0.02);
+  onFace(b, face, 0.8, 1.0, 0.1, WIN_LIT, len / 2 - 1.2, 1.8, 0.08);
+  const aw = onFace(b, face, len - 0.6, 0.12, 1.5, pick(AWNINGS), 0, 2.85, 0.72);
+  if (fz) aw.rotation.x = fz * 0.22; else aw.rotation.z = -fx * 0.22;
+  onFace(b, face, Math.min(len - 1, 6.4), 0.95, 0.16, signMat(...sign), 0, 3.58, 0.03);
+  if (roofSign) {                                                       // big letters standing on the roof
+    onFace(b, face, Math.min(len - 2, 7), 1.7, 0.2, signMat(...sign), 0, b.flat + 1.5, -0.5);
+    for (const a of [-2, 2]) onFace(b, face, 0.14, 0.8, 0.14, TRIM, a, b.flat + 0.35, -0.5);
+  }
+  if (Math.random() < 0.7) {
+    const e = len / 2 - 0.6, ox = b.x + fx * (b.w / 2 + 1.5), oz = b.z + fz * (b.d / 2 + 1.5);
+    lightString(ox - (fz ? e : 0), 2.6, oz - (fx ? e : 0), ox + (fz ? e : 0), 2.6, oz + (fx ? e : 0), Math.round(len / 0.9), 0.15, Math.random() < 0.5 ? WARM : BULB_COLORS);
+  }
+}
+function dumpster(x, z) { box(town, 2.1, 1.3, 1.1, lam(0x2f5a44), x, 0.85, z); box(town, 2.2, 0.12, 1.2, SNOWTOP, x, 1.56, z); addCollider(x, z, 1.05, 0.55); }
+function crates(x, z, n = 3) { for (let k = 0; k < n; k++) { const s = rand(0.7, 1.1); box(town, s, s, s, WOOD, x + rand(-0.9, 0.9), 0.2 + s / 2 + (k === n - 1 && n > 2 ? 0.8 : 0), z + rand(-0.9, 0.9)).rotation.y = rand(0, 1); } addCollider(x, z, 1.1, 1.1); }
+function lampPost(x, z, h = 6) { pole(x, z, h); box(town, 1.2, 0.12, 0.3, TRIM, x, h, z); mesh(town, BALL, glow(0xffe2a0), x + 0.5, h - 0.15, z).scale.setScalar(0.3); mesh(town, BALL, glow(0xffe2a0), x - 0.5, h - 0.15, z).scale.setScalar(0.3); }
+// a parcel somebody left on a high roof: worth a few seconds to whoever gets up there
+function makeCache(r, ox = 0, oz = 0) {
+  const g = prop(pick(['present-a-cube', 'present-b-cube', 'present-b-round']), 1.0);
+  mesh(g, BALL, glow(0xffd45e), 0, 1.5, 0).scale.setScalar(0.16);
+  g.position.set(r.x + ox, r.flat, r.z + oz);
+  scene.add(g);
+  caches.push({ x: r.x + ox, z: r.z + oz, roof: r, g, wait: 0 });
+}
+// a stall of the Christmas market
+function stall(x, z, turned = false) {
+  const g = new THREE.Group(), col = pick([0xb8262e, 0x1f6f4a, 0x23408c]);
+  box(g, 3.2, 1.0, 1.3, WOOD, 0, 0.5, 0);
+  for (const a of [-1.5, 1.5]) for (const b of [-0.6, 0.6]) box(g, 0.12, 2.6, 0.12, WOOD, a, 1.3, b);
+  for (let k = 0; k < 6; k++) { const m = box(g, 0.6, 0.08, 1.2, k % 2 ? lam(0xf0f0f0) : lam(col), -1.5 + k * 0.6, 2.75, 0.5); m.rotation.x = 0.35; const m2 = box(g, 0.6, 0.08, 1.2, k % 2 ? lam(0xf0f0f0) : lam(col), -1.5 + k * 0.6, 2.75, -0.5); m2.rotation.x = -0.35; }
+  mesh(g, BALL, glow(0xffd890), 0, 2.2, 0.3).scale.setScalar(0.18);
+  for (const a of [-0.9, 0, 0.9]) { const pr = prop(pick(['present-a-cube', 'present-b-round', 'candy-cane-red', 'present-a-rectangle']), 0.5); pr.position.set(a, 1.0, rand(-0.2, 0.3)); g.add(pr); }
+  g.position.set(x, 0.2, z); if (turned) g.rotation.y = Math.PI / 2;
+  town.add(g);
+  addCollider(x, z, turned ? 0.7 : 1.6, turned ? 1.6 : 0.7);
+  if (turned) lightString(x + 0.75, 2.55, z - 1.5, x + 0.75, 2.55, z + 1.5, 7, 0.12, BULB_COLORS); else lightString(x - 1.5, 2.55, z + 0.75, x + 1.5, 2.55, z + 0.75, 7, 0.12, BULB_COLORS);
+}
+// a bus shelter open towards +z (s = 1) or -z (s = -1)
+function busStop(x, z, s) {
+  box(town, 3.6, 2.2, 0.1, WIN_DARK, x, 1.35, z - s * 0.7);
+  box(town, 4.0, 0.12, 1.7, TRIM, x, 2.55, z); box(town, 3.8, 0.1, 1.5, SNOWTOP, x, 2.66, z);
+  for (const a of [-1.85, 1.85]) box(town, 0.1, 2.4, 0.1, TRIM, x + a, 1.3, z + s * 0.7);
+  box(town, 0.12, 1.7, 1.2, glow(0xfff0c8), x - 1.85, 1.3, z);
+  const b = prop('bench', 2.2, 'x'); b.position.set(x + 0.3, 0.2, z - s * 0.2); if (s < 0) b.rotation.y = Math.PI; town.add(b);
+  pole(x + 2.8, z + s * 0.7, 3.0); box(town, 0.9, 0.5, 0.08, signMat('BUS', '#ffffff', '#23408c'), x + 2.8, 2.9, z + s * 0.7);
+  addCollider(x, z - s * 0.7, 1.8, 0.15);
+}
+function shopBlock(bx, bz) {
+  // two rows of shops back to back, an alley between them, and a footbridge across it
+  const ws = [10, 8, 10, 8], rows = { '-1': [4.2, 6.8, 10, 6.8], 1: [6.8, 10, 6.8, 4.2] };
+  for (const s of [-1, 1]) {
+    let x = -18;
+    rows[s].forEach((h, k) => {
+      const b = building(bx + x + ws[k] / 2, bz + s * 11.5, ws[k], 13, h, h < 5 ? { plain: tiled(pick(PLAINS)) } : { shop: true });
+      shopfront(b, s > 0 ? 's' : 'n', undefined, h < 5);
+      if (h > 9) makeCache(b, rand(-2, 2), rand(-3, 3));
+      x += ws[k];
+    });
+  }
+  box(town, 3.2, 0.25, 10.6, TRIM, bx - 4, 7.05, bz);                 // footbridge between the roofs
+  for (const a of [-1.55, 1.55]) { box(town, 0.08, 0.08, 10.6, STEEL, bx - 4 + a, 8.1, bz); for (let k = -2; k <= 2; k++) box(town, 0.08, 0.95, 0.08, STEEL, bx - 4 + a, 7.6, bz + k * 2.4); }
+  roofs.push({ x: bx - 4, z: bz, w: 3.2, d: 10.6, eave: 7.17, flat: 7.17, home: false, bld: true });
+  dumpster(bx - 14, bz - 4.3); dumpster(bx + 9, bz + 4.3); crates(bx + 15, bz - 3.6); crates(bx - 9, bz + 3.8, 2);
+  lightString(bx - 18, 5.2, bz - 5, bx - 18, 5.2, bz + 5, 12, 0.7, WARM); lightString(bx + 18, 5.2, bz - 5, bx + 18, 5.2, bz + 5, 12, 0.7, WARM);
+}
+function flatsBlock(bx, bz, mx) {
+  const B = (x0, x1, z0, z1, h, o) => building(bx + mx * (x0 + x1) / 2, bz + (z0 + z1) / 2, x1 - x0, z1 - z0, h, o);
+  const fa = pick(FACADES), fb = pick(FACADES);
+  const A = B(-18, -2, -18, -4, 13.2, { mat: fa }), Bb = B(1, 17, -18, -6, 10, { mat: fb }), a2 = B(5, 17, -6, 2, 6.8, { mat: fb }), a1 = B(9, 17, 2, 9, 4.2, { plain: tiled(pick(PLAINS)) });
+  shopfront(a1, 's', ['LAUNDRY', '#ffffff', '#2a7fc8']);
+  makeCache(A, mx * 3, 2);
+  for (const b of [A, Bb]) {                                           // front doors under a little roof
+    onFace(b, 's', 2.2, 2.6, 0.14, lam(0x2a1c16), 0, 1.5, 0.02);
+    onFace(b, 's', 3.4, 0.16, 1.4, TRIM, 0, 3.0, 0.7);
+    onFace(b, 's', 0.3, 0.3, 0.3, glow(0xffe2a0), 0, 2.75, 0.5);
+  }
+  for (let f = 1; f <= 3; f++) {                                       // fire escape down the front of the tall one
+    onFace(A, 's', 4.2, 0.1, 1.1, TRIM, 4.6, 0.1 + f * 3.2, 0.55);
+    onFace(A, 's', 4.2, 0.07, 0.07, TRIM, 4.6, 1.1 + f * 3.2, 1.05);
+    const l = onFace(A, 's', 0.5, 3.4, 0.07, TRIM, 4.6 + (f % 2 ? 1.2 : -1.2), f * 3.2 - 1.5, 0.9); l.rotation.z = f % 2 ? 0.25 : -0.25;
+  }
+  box(town, 15, 0.05, 6.4, TARMAC, bx + mx * -9.5, 0.245, bz + 14.5);    // a few parking places for the tenants
+  for (const a of [-14, -9.5, -5]) if (Math.random() < 0.75) lotCars.push([bx + mx * a, bz + 14.5, pick([0, Math.PI])]);
+  makeTree(bx + mx * -11, bz + 4.5, 1.2, 14); makeSnowman(bx + mx * -5, bz + 6);
+  dumpster(bx + mx * -0.5, bz - 11);
+  busStop(bx + mx * 3.5, bz + 17.6, 1);
+}
+function churchBlock(bx, bz) {
+  const stone = tiled(0xb4b0aa), slate = snowify(new THREE.MeshStandardMaterial({ color: 0x3f4654, roughness: 0.9 }), 0.55, 0.9);
+  box(town, 11, 7.5, 22, stone, bx + 4, 3.85, bz - 5); addCollider(bx + 4, bz - 5, 5.5, 11);
+  mesh(town, ROOF_GABLE, slate, bx + 4, 9.2, bz - 5).scale.set(12.2 / 1.732, 3.2, 23);
+  box(town, 6, 15, 6, stone, bx + 4, 7.6, bz + 9); addCollider(bx + 4, bz + 9, 3, 3);
+  mesh(town, CONE, slate, bx + 4, 18.9, bz + 9).scale.set(4.3, 7.6, 4.3);
+  box(town, 0.26, 2.6, 0.26, glow(0xfff0c0), bx + 4, 23.6, bz + 9); box(town, 1.5, 0.26, 0.26, glow(0xfff0c0), bx + 4, 24.1, bz + 9);
+  for (const s of [-1, 1]) for (let k = 0; k < 5; k++) box(town, 0.12, 3.8, 1.3, glow(pick([0xffc060, 0x70a8ff, 0xff7a6a, 0x8ae0a0])), bx + 4 + s * 5.52, 4.3, bz - 13.5 + k * 4.1);
+  for (const s of [-1, 1]) box(town, 1.2, 2.2, 0.12, glow(0xffd890), bx + 4 + s * 1.6, 12.2, bz + 12.02);      // the belfry
+  const rose = mesh(town, CYL, glow(0xffb860), bx + 4, 8.2, bz + 12.02); rose.scale.set(1.3, 0.1, 1.3); rose.rotation.x = Math.PI / 2;
+  box(town, 2.4, 3.4, 0.14, lam(0x3a2418), bx + 4, 1.9, bz + 12.03);
+  box(town, 4.4, 0.3, 1.6, lam(0x8791a6), bx + 4, 0.3, bz + 12.9);
+  box(town, 5.2, 1.0, 0.16, signMat('ST. NICHOLAS', '#f6e7c0', '#3a2418'), bx + 4, 1.5, bz + 17.5); for (const a of [-2.4, 2.4]) pole(bx + 4 + a, bz + 17.5, 2.0);
+  for (const a of [-1.9, 1.9]) { const n = prop('lantern', 1.3); n.position.set(bx + 4 + a, 0.45, bz + 13.2); town.add(n); }
+  for (let r = 0; r < 4; r++) for (let c = 0; c < 3; c++) {            // the churchyard
+    const x = bx - 16 + c * 3.4 + rand(-0.3, 0.3), z = bz - 13 + r * 5.2 + rand(-0.4, 0.4), cross = Math.random() < 0.3;
+    if (cross) { box(town, 0.22, 1.5, 0.22, lam(0x868c96), x, 0.95, z); box(town, 0.9, 0.22, 0.22, lam(0x868c96), x, 1.3, z); }
+    else { box(town, 0.8, 1.0, 0.2, lam(0x868c96), x, 0.7, z).rotation.z = rand(-0.08, 0.08); box(town, 0.84, 0.1, 0.26, SNOWTOP, x, 1.24, z); }
+  }
+  for (let k = 0; k < 9; k++) { box(town, 0.12, 1.5, 0.12, TRIM, bx - 18.5, 0.95, bz - 17 + k * 4.2); box(town, 0.12, 1.5, 0.12, TRIM, bx - 18.5 + k * 1.9, 0.95, bz - 18.5); }
+  box(town, 0.06, 0.08, 34, TRIM, bx - 18.5, 1.5, bz - 0.2); box(town, 15.5, 0.08, 0.06, TRIM, bx - 10.9, 1.5, bz - 18.5);
+  makeTree(bx - 6, bz + 8, 1.3, 0); makeTree(bx + 15, bz + 12, 1.1, 12); makeTree(bx - 14, bz + 13, 1.0, 0);
+}
+function makePump(x, z) {
+  const g = new THREE.Group();
+  box(g, 0.9, 1.7, 0.6, lam(0xe8e8ec), 0, 0.85, 0); box(g, 0.92, 0.45, 0.62, lam(0xd8262e), 0, 1.5, 0); box(g, 0.6, 0.3, 0.64, glow(0xbfe8ff), 0, 1.05, 0);
+  g.position.set(x, 0.3, z); scene.add(g);
+  g.traverse((o) => { if (o.isMesh) o.castShadow = true; });
+  addCollider(x, z, 0.6, 0.45);
+  pumps.push({ x, z, g, dead: false, fuse: -1 });
+}
+function gasBlock(bx, bz) {
+  box(town, 38, 0.06, 38, TARMAC, bx, 0.235, bz);
+  const shop = building(bx - 11, bz - 3, 12, 22, 4.2, { plain: tiled(0xd9cfbc) });
+  shopfront(shop, 'e', ['24H MART', '#ffffff', '#1f9d55']);
+  const cx = bx + 8, cz = bz - 3, CW = 13, CD = 19, CH = 5;
+  for (const a of [-4.5, 4.5]) for (const b of [-7, 7]) { box(town, 0.5, CH, 0.5, lam(0xdfe4ec), cx + a, 0.25 + CH / 2, cz + b); addCollider(cx + a, cz + b, 0.35, 0.35); }
+  box(town, CW, 0.75, CD, lam(0xd8262e), cx, CH + 0.6, cz); box(town, CW + 0.1, 0.2, CD + 0.1, lam(0xf0f0f0), cx, CH + 0.6, cz);
+  box(town, CW - 0.5, 0.14, CD - 0.5, SNOWTOP, cx, CH + 1.03, cz);
+  for (const a of [-3, 3]) box(town, 0.5, 0.06, CD - 3, glow(0xfff4d8), cx + a, CH + 0.2, cz);
+  box(town, 0.12, 0.6, 4.4, signMat('GAS', '#ffffff', '#d8262e'), cx + CW / 2 + 0.03, CH + 0.6, cz); box(town, 4.4, 0.6, 0.12, signMat('GAS', '#ffffff', '#d8262e'), cx, CH + 0.6, cz + CD / 2 + 0.03);
+  roofs.push({ x: cx, z: cz, w: CW, d: CD, eave: CH + 1.1, flat: CH + 1.1, home: false, bld: true });
+  for (const b of [-5, 5]) { box(town, 1.5, 0.22, 4.6, lam(0x8791a6), cx, 0.3, cz + b); makePump(cx, cz + b - 1.2); makePump(cx, cz + b + 1.2); }
+  pole(bx + 17, bz + 16.5, 7); box(town, 2.6, 2.0, 0.2, signMat('GAS 1.99', '#ffe14d', '#16161e'), bx + 17, 6.2, bz + 16.5); box(town, 2.6, 0.7, 0.2, signMat('OPEN 24H', '#ffffff', '#1f9d55'), bx + 17, 4.7, bz + 16.5);
+  lotCars.push([cx + 3.2, cz - 5, 0]); if (Math.random() < 0.6) lotCars.push([cx - 3.2, cz + 5, Math.PI, 'truck']);
+  crates(bx - 3, bz + 14); dumpster(bx - 15, bz + 12);
+  for (let k = 0; k < 3; k++) mesh(town, TORUS, lam(0x16161a), bx - 3.4, 0.45 + k * 0.28, bz - 13).rotation.x = Math.PI / 2;      // old tyres
+  lampPost(bx + 17, bz - 16);
+}
+function waterTower(x, z) {
+  for (const a of [-1.9, 1.9]) for (const b of [-1.9, 1.9]) box(town, 0.3, 9.2, 0.3, STEEL, x + a, 4.8, z + b);
+  for (const y of [3.2, 6.4]) { box(town, 4.1, 0.14, 0.14, STEEL, x, y, z - 1.9); box(town, 4.1, 0.14, 0.14, STEEL, x, y, z + 1.9); box(town, 0.14, 0.14, 4.1, STEEL, x - 1.9, y, z); box(town, 0.14, 0.14, 4.1, STEEL, x + 1.9, y, z); }
+  mesh(town, CYL, lam(0xc9d2dc), x, 11.3, z).scale.set(3, 4.2, 3);
+  mesh(town, CYL, SNOWTOP, x, 13.47, z).scale.set(3.05, 0.14, 3.05);
+  box(town, 3.8, 1.2, 0.1, signMat('NOEL FALLS', '#ffffff', '#23408c'), x, 11.4, z + 2.98);
+  box(town, 0.5, 13, 0.08, TRIM, x + 1.9, 6.8, z + 2.1); for (let k = 0; k < 20; k++) box(town, 0.5, 0.06, 0.12, STEEL, x + 1.9, 0.8 + k * 0.62, z + 2.14);      // the ladder
+  box(town, 0.1, 1.6, 0.1, TRIM, x, 14.3, z); mesh(town, BALL, glow(0xff3030), x, 15.2, z).scale.setScalar(0.22);
+  addCollider(x, z, 2.2, 2.2);
+  const r = { x, z, w: 4.6, d: 4.6, eave: 13.55, flat: 13.55, home: false, bld: true, ladder: true };
+  roofs.push(r); makeCache(r, 0.9, -0.6);
+}
+function lotBlock(bx, bz) {
+  box(town, 38, 0.06, 38, TARMAC, bx, 0.235, bz);
+  for (const s of [-1, 1]) for (let k = 0; k <= 9; k++) {
+    const x = bx - 17 + k * 3;
+    box(town, 0.16, 0.02, 5.6, lam(0xaab3c6), x, 0.275, bz + s * 14);
+    if (k < 9 && Math.random() < 0.45) lotCars.push([x + 1.5, bz + s * 14, s > 0 ? 0 : Math.PI, Math.random() < 0.25 ? 'truck' : 'sedan']);
+  }
+  waterTower(bx + 12, bz);
+  const booth = building(bx - 15, bz, 3.4, 3.4, 3, { plain: tiled(0xa9b0b8), bare: true });
+  onFace(booth, 'e', 2.2, 1.1, 0.1, WIN_LIT, 0, 1.9, 0.02); onFace(booth, 's', 3.2, 0.7, 0.12, signMat('PARKING', '#ffffff', '#23408c'), 0, 2.7, 0.03);
+  for (const a of [-6, 3]) lampPost(bx + a, bz, 7);
+  // a hoarding along the north side
+  for (const a of [-5, 5]) pole(bx + a, bz - 18.5, 7.5);
+  box(town, 12, 3.4, 0.25, signMat('MERRY CHRISTMAS', '#ffffff', '#b8262e'), bx, 6, bz - 18.5);
+  busStop(bx - 6, bz + 17.9, 1);
+}
+function container(x, z, alongX, n = 1) {       // n of them stacked
+  const w = alongX ? 6.1 : 2.5, d = alongX ? 2.5 : 6.1;
+  for (let k = 0; k < n; k++) box(town, w, 2.6, d, tiled(pick([0xb5452e, 0x2a5f9a, 0x2f7a54, 0xc98a22, 0x7a7f88]), ribMap, 4, 4), x, 0.25 + 1.3 + k * 2.6, z);
+  box(town, w - 0.2, 0.1, d - 0.2, SNOWTOP, x, 0.3 + n * 2.6, z);
+  addCollider(x, z, w / 2, d / 2);
+  const r = { x, z, w, d, eave: 0.35 + n * 2.6, flat: 0.35 + n * 2.6, home: false, bld: true };
+  roofs.push(r);
+  return r;
+}
+function yardBlock(bx, bz) {
+  box(town, 38, 0.06, 38, TARMAC, bx, 0.235, bz);
+  const wh = building(bx - 4, bz - 9, 26, 16, 6.8, { plain: tiled(0x7f8a96, ribMap, 4, 4) });
+  onFace(wh, 's', 10, 1.5, 0.2, signMat('FREIGHT CO.', '#ffffff', '#23408c'), 0, 5.6, 0.03);
+  for (const a of [-7, 7]) { onFace(wh, 's', 5, 4.0, 0.12, lam(0x39414f), a, 2.2, 0.03); onFace(wh, 's', 0.4, 0.4, 0.3, glow(0xffe2a0), a, 4.6, 0.1); }
+  makeCache(wh, -8, 3);
+  container(bx + 10.5, bz - 8, false, 2); container(bx + 13.2, bz - 8, false, 1);      // steps up to the warehouse roof
+  container(bx - 13, bz + 7, true, 1); container(bx - 13, bz + 9.7, true, 2); container(bx - 13, bz + 12.4, true, 3);
+  makeCache(container(bx - 13, bz + 15.1, true, 3), 1.5, 0);
+  container(bx + 3, bz + 13, false, 2); container(bx + 5.7, bz + 13, false, 1); container(bx + 14, bz + 12, true, 1);
+  crates(bx - 3, bz + 4); crates(bx + 15, bz + 3, 2); dumpster(bx + 15.5, bz - 16);
+  lotCars.push([bx - 4, bz + 3, Math.PI / 2, 'truck']);
+  for (const a of [-17.5, 17.5]) { lampPost(bx + a, bz + 18, 8); }
+}
+function schoolBus(x, z) {
+  const y = lam(0xe8b020);
+  box(town, 9.4, 2.3, 2.5, y, x, 1.85, z); box(town, 1.7, 1.25, 2.3, y, x + 5.5, 1.3, z);
+  box(town, 8.6, 0.75, 2.54, WIN_DARK, x - 0.1, 2.35, z); box(town, 9.44, 0.14, 2.54, lam(0x16161a), x, 1.5, z);
+  box(town, 9.2, 0.1, 2.3, SNOWTOP, x, 3.05, z);
+  for (const a of [-3.2, 3.6]) for (const b of [-1.15, 1.15]) { const w = mesh(town, CYL, lam(0x16161a), x + a, 0.7, z + b); w.scale.set(0.5, 0.35, 0.5); w.rotation.x = Math.PI / 2; }
+  addCollider(x + 0.9, z, 5.6, 1.25);
+  roofs.push({ x, z, w: 9.4, d: 2.5, eave: 3.1, flat: 3.1, home: false, bld: true });
+}
+function schoolBlock(cx, cz) {           // across two blocks and the street that used to run between them
+  const main = building(cx, cz - 11, 52, 12, 6.8, { mat: FACADES[1] });
+  const porch = building(cx, cz - 3, 9, 4, 3.4, { plain: tiled(0xd9cfbc), bare: true });
+  onFace(porch, 's', 8.4, 0.9, 0.15, signMat('NOEL FALLS SCHOOL', '#ffffff', '#23408c'), 0, 2.95, 0.03);
+  onFace(porch, 's', 4, 2.2, 0.1, WIN_LIT, 0, 1.4, 0.02);
+  const clock = mesh(town, CYL, glow(0xfff4d8), cx, 5.4, cz - 4.96); clock.scale.set(0.8, 0.08, 0.8); clock.rotation.x = Math.PI / 2;
+  const gym = building(cx + 36, cz - 9, 16, 16, 10, { plain: tiled(0x9c5c4a) });
+  onFace(gym, 's', 5, 1.3, 0.16, signMat('GYM', '#ffffff', '#b8262e'), 0, 7.6, 0.03);
+  onFace(gym, 's', 3, 2.6, 0.12, lam(0x2a2e38), 0, 1.5, 0.03);
+  for (const a of [-5.5, 5.5]) onFace(gym, 's', 2.6, 1.6, 0.1, WIN_LIT, a, 5.2, 0.02);
+  makeCache(gym, 3, -3); makeCache(main, -19, 0);
+  pole(cx - 8, cz + 1.5, 9.5); box(town, 1.8, 1.1, 0.06, lam(0xb8262e), cx - 7, 8.7, cz + 1.5);
+  schoolBus(cx + 14, cz + 16);
+  for (const gx of [cx - 40, cx - 16]) {                                // goals
+    for (const b of [-2.6, 2.6]) box(town, 0.14, 2.3, 0.14, lam(0xf0f0f0), gx, 1.35, cz + 8 + b);
+    box(town, 0.14, 0.14, 5.3, lam(0xf0f0f0), gx, 2.5, cz + 8);
+  }
+  for (let s = 0; s < 3; s++) box(town, 13, 0.5, 1.0, STEEL, cx - 28, 0.45 + s * 0.5, cz + 16 + s);      // seats beside the pitch
+  addCollider(cx - 28, cz + 17, 6.5, 1.5);
+  // swings and a slide
+  for (const a of [-2.2, 2.2]) { box(town, 0.12, 2.9, 0.12, lam(0xd8262e), cx + 30 + a, 1.6, cz + 8).rotation.x = 0.2; box(town, 0.12, 2.9, 0.12, lam(0xd8262e), cx + 30 + a, 1.6, cz + 9).rotation.x = -0.2; }
+  box(town, 4.6, 0.12, 0.12, lam(0xd8262e), cx + 30, 3.0, cz + 8.5);
+  for (const a of [-1, 1]) { box(town, 0.04, 2.0, 0.04, TRIM, cx + 30 + a - 0.25, 2.0, cz + 8.5); box(town, 0.04, 2.0, 0.04, TRIM, cx + 30 + a + 0.25, 2.0, cz + 8.5); box(town, 0.6, 0.06, 0.25, WOOD, cx + 30 + a, 1.0, cz + 8.5); }
+  box(town, 1.2, 2.0, 1.2, lam(0x23408c), cx + 38, 1.2, cz + 9); const sl = box(town, 0.9, 0.1, 3.6, lam(0xe8b020), cx + 38, 1.25, cz + 11.2); sl.rotation.x = 0.55;
+  addCollider(cx + 38, cz + 9, 0.6, 0.6); addCollider(cx + 30, cz + 8.5, 2.3, 0.5);
+  for (const [a, b] of [[-33, 3], [-22, 13], [22, 4], [40, 16]]) makeSnowman(cx + a, cz + b);
+  makeTree(cx - 44, cz + 1, 1.2, 14); makeTree(cx + 22, cz + 10, 1.0, 10);
+  stall(cx - 4, cz + 12); stall(cx + 2.5, cz + 12);
+  busStop(cx - 10, cz + 17.9, 1);
+  lampPost(cx - 20, cz + 3, 6); lampPost(cx + 6, cz + 5, 6);
+}
+
 for (let i = 0; i < N; i++) for (let j = 0; j < N; j++) {
   const bx = blockPos(i), bz = blockPos(j);
   // pavement with a kerb, covered in snow
@@ -505,6 +883,13 @@ for (let i = 0; i < N; i++) for (let j = 0; j < N; j++) {
       lightString(bx + Math.cos(a) * 3, 9, bz + Math.sin(a) * 3, px, 4.5, pz, 14, 1.2, WARM);
     }
     for (let k = 0; k < 4; k++) makeSnowman(bx + rand(9, 13) * pick([-1, 1]), bz + rand(6, 13) * pick([-1, 1]));
+    for (const [x, z] of [[-11.5, -11], [-3.2, -15], [3.2, -15], [11.5, -11]]) stall(bx + x, bz + z);      // the Christmas market
+    continue;
+  }
+  const kind = PLAN[j][i];
+  if (kind !== 'h') {
+    if (kind === 's') shopBlock(bx, bz); else if (kind === 'a') flatsBlock(bx, bz, i < 2 ? 1 : -1); else if (kind === 'c') churchBlock(bx, bz); else if (kind === 'g') gasBlock(bx, bz);
+    else if (kind === 'l') lotBlock(bx, bz); else if (kind === 'y') yardBlock(bx, bz); else if (kind === 'S' && PLAN[j][i + 1] === 'S') schoolBlock(bx + PITCH / 2, bz);
     continue;
   }
   for (const sx of [-1, 1]) for (const sz of [-1, 1]) makeHouse(bx + sx * 10.5, bz + sz * 11, sz > 0 ? 0 : Math.PI);
@@ -517,6 +902,7 @@ for (let i = 0; i < N; i++) for (let j = 0; j < N; j++) {
     addCollider(vx, vz, 0.6, 0.45);
   }
 }
+for (const h of houses) roofs.push(h);
 // street lamps at the corners, with a red bow
 for (let k = 0; k < N; k++) for (let l = 0; l < N; l++) {
   const x = roadC(k) + ROAD / 2 + 1.0, z = roadC(l) + ROAD / 2 + 1.0;
@@ -532,18 +918,22 @@ for (let k = 1; k <= N; k++) {
   const z = roadC(k) - ROAD / 2 - 1.3;
   for (let i = 0; i < N; i++) for (const o of [-13, 13]) {
     const x = blockPos(i) + o;
+    if (!'hp'.includes(PLAN[k - 1][i])) continue;      // only along the gardens: shop fronts and yards come right up to the pavement
     pole(x, z, 9.2);
     box(town, 0.14, 0.14, 1.8, lam(0x2a3040), x, 8.5, z);
     if ((i + k) % 2 === 0 && o > 0) mesh(town, CYL, lam(0x6a7078), x, 7.3, z + 0.4).scale.set(0.3, 0.9, 0.3);   // transformer
   }
-  for (const o of [-0.8, 0, 0.8]) box(town, HALF * 2 - 30, 0.05, 0.05, lam(0x10131a), 0, 8.6, z + o);
+  for (let i = 0; i < N; i++) if ('hp'.includes(PLAN[k - 1][i])) for (const o of [-0.8, 0, 0.8]) {
+    box(town, 26, 0.05, 0.05, lam(0x10131a), blockPos(i), 8.6, z + o);
+    if (i < N - 1 && 'hp'.includes(PLAN[k - 1][i + 1])) box(town, PITCH - 26, 0.05, 0.05, lam(0x10131a), blockPos(i) + PITCH / 2, 8.6, z + o);
+  }
 }
 // garlands of lights across the streets
 for (let k = 0; k <= N; k++) for (let i = 0; i < N; i++) {
   const c = roadC(k), a = blockPos(i) + rand(-8, 8), e = ROAD / 2 + 0.9;
   if (Math.random() < 0.6 && !(Math.abs(a) < 8 && Math.abs(c - blockPos(2) - PITCH / 2) < 4)) { pole(a, c - e, 6.6); pole(a, c + e, 6.6); lightString(a, 6.5, c - e, a, 6.5, c + e, 18, 1.3, BULB_COLORS); }
   const b = blockPos(i) + rand(-8, 8);
-  if (Math.random() < 0.6) { pole(c - e, b, 6.6); pole(c + e, b, 6.6); lightString(c - e, 6.5, b, c + e, 6.5, b, 18, 1.3, BULB_COLORS); }
+  if (Math.random() < 0.6 && !shutAt(c, b)) { pole(c - e, b, 6.6); pole(c + e, b, 6.6); lightString(c - e, 6.5, b, c + e, 6.5, b, 18, 1.3, BULB_COLORS); }
 }
 
 // merge the static scenery: one mesh per material instead of thousands
@@ -560,6 +950,14 @@ for (let k = 0; k <= N; k++) for (let i = 0; i < N; i++) {
     if (m.map === TEX.asphalt) {       // tarmac is textured in world space so it does not stretch along the road
       const pos = geo.attributes.position, uv = geo.attributes.uv;
       for (let i = 0; i < pos.count; i++) uv.setXY(i, pos.getX(i) / 7, pos.getZ(i) / 7);
+    }
+    if (m.userData.tile) {             // brick and sheet metal too: laid out by where the wall stands, not stretched over each box
+      const pos = geo.attributes.position, nor = geo.attributes.normal, uv = geo.attributes.uv, [tu, tv] = m.userData.tile;
+      for (let i = 0; i < pos.count; i++) {
+        if (Math.abs(nor.getY(i)) > 0.5) uv.setXY(i, pos.getX(i) / tu, pos.getZ(i) / tu);
+        else if (Math.abs(nor.getX(i)) > 0.5) uv.setXY(i, pos.getZ(i) / tu, pos.getY(i) / tv);
+        else uv.setXY(i, pos.getX(i) / tu, pos.getY(i) / tv);
+      }
     }
     const mm = new THREE.Mesh(geo, m);
     mm.castShadow = mm.receiveShadow = !m.transparent && !m.isMeshBasicMaterial;
@@ -893,12 +1291,14 @@ for (let i = 0; i < 14; i++) {
   const along = blockPos(Math.floor(rand(0, N))) + rand(-12, 12), side = pick([-1, 1]) * 4.0;
   const type = Math.random() < 0.35 ? 'truck' : 'sedan', occ = Math.random() < 0.5;
   if (Math.random() < 0.5) makeCar(along, c + side, side > 0 ? Math.PI / 2 : -Math.PI / 2, type, occ);
-  else makeCar(c + side, along, side > 0 ? Math.PI : 0, type, occ);
+  else if (!shutAt(c + side, along)) makeCar(c + side, along, side > 0 ? Math.PI : 0, type, occ);
 }
+for (const [x, z, h, type] of lotCars) makeCar(x, z, h, type || 'sedan', false);      // standing in the yards and car parks: nobody in them
 // moving traffic: each car starts half-way along a street, heading for the next junction
 for (let i = 0; i < 8; i++) {
   const k = Math.floor(rand(0, N + 1)), l = Math.floor(rand(0, N)), horiz = i % 2 === 0, sgn = pick([-1, 1]);
   const a = { x: horiz ? roadC(l) : roadC(k), z: horiz ? roadC(k) : roadC(l) }, b = { x: a.x + (horiz ? PITCH : 0), z: a.z + (horiz ? 0 : PITCH) };
+  if (edgeShut(a.x, a.z, b.x, b.z)) continue;
   const from = sgn > 0 ? a : b, to = sgn > 0 ? b : a, fx = Math.sign(to.x - from.x), fz = Math.sign(to.z - from.z);
   const c = makeCar((a.x + b.x) / 2 + fz * 3.2, (a.z + b.z) / 2 - fx * 3.2, Math.atan2(fx, fz), Math.random() < 0.3 ? 'truck' : 'sedan', true);
   c.route0 = { prev: from, node: to };
@@ -907,7 +1307,7 @@ function trafficAI(c, dt) {
   const sp = Math.hypot(c.vx, c.vz);
   if (Math.hypot(c.node.x - c.x, c.node.z - c.z) < 7) {            // at a junction: straight on, left or right, never back the way it came
     const here = c.node, opts = [[PITCH, 0], [-PITCH, 0], [0, PITCH], [0, -PITCH]].map(([ox, oz]) => ({ x: here.x + ox, z: here.z + oz }))
-      .filter((n) => Math.abs(n.x) <= HALF && Math.abs(n.z) <= HALF && !(n.x === c.prev.x && n.z === c.prev.z));
+      .filter((n) => Math.abs(n.x) <= HALF && Math.abs(n.z) <= HALF && !(n.x === c.prev.x && n.z === c.prev.z) && !edgeShut(here.x, here.z, n.x, n.z));
     c.prev = here; c.node = pick(opts);
   }
   const dx = c.node.x - c.prev.x, dz = c.node.z - c.prev.z, L = Math.hypot(dx, dz) || 1;
@@ -1043,6 +1443,8 @@ function reset() {
   for (const p of dropped.concat(flying.map((f) => f.mesh))) scene.remove(p);
   dropped.length = 0; flying.length = 0;
   houses.forEach((h) => (h.done = false));
+  for (const p of pumps) { p.dead = false; p.fuse = -1; p.g.scale.y = 1; p.g.traverse((o) => { if (o.userData.mat) { o.material = o.userData.mat; o.userData.mat = null; } }); }
+  for (const c of caches) { c.wait = 0; c.g.visible = true; }
   Object.assign(player, { x: 0, y: 0, z: START_Z, h: START_H, car: null, anim: null, climb: null, roof: null });
   Object.assign(game, { time: START_TIME, score: 0, shake: 0, camH: player.h, camX: player.x, camZ: player.z, camT: 1 });
   santa.scale.setScalar(1);
@@ -1745,6 +2147,7 @@ function gapTo(h) {
 // height of a roof under a point: eaves at the walls, rising to the top over the middle of the house
 const _ray = new THREE.Raycaster(), _down = new THREE.Vector3(0, -1, 0), _from = new THREE.Vector3();
 function roofAt(h, x, z) {           // null where there is no roof under the point
+  if (h.flat !== undefined) return Math.abs(x - h.x) <= h.w / 2 && Math.abs(z - h.z) <= h.d / 2 ? h.flat : null;
   _ray.set(_from.set(x, 60, z), _down);
   const hit = _ray.intersectObject(h.mesh, true)[0];
   return hit && hit.point.y > 1.5 ? hit.point.y : null;
@@ -1763,9 +2166,9 @@ function throwPresent() {
   }
   if (player.car) { toast(gapTo(game.target) < 14 ? '車を降りて壁へ' : '届け先はまだ先', 'bad'); sfx.no(); return; }
   // any house can be climbed, the nearest wall wins
-  let h = null, best = 6.5;
-  for (const o of houses) { const g = gapTo(o); if (g < best) { best = g; h = o; } }
-  if (!h) { toast('家の壁まで近づけ', 'bad'); sfx.no(); return; }
+  let h = null, best = 6.5, tall = false;
+  for (const o of roofs) { const g = gapTo(o); if (g >= best) continue; if (o.flat > 6.2 && !o.ladder) { tall = true; continue; } best = g; h = o; }
+  if (!h) { toast(tall ? '高すぎる — 低い屋根から伝って登れ' : '壁まで近づけ', 'bad'); sfx.no(); return; }
   const wx = clamp(player.x, h.x - h.w / 2 - 0.55, h.x + h.w / 2 + 0.55), wz = clamp(player.z, h.z - h.d / 2 - 0.55, h.z + h.d / 2 + 0.55);
   let rx = clamp(wx, h.x - h.w / 2 + 1.4, h.x + h.w / 2 - 1.4), rz = clamp(wz, h.z - h.d / 2 + 1.4, h.z + h.d / 2 - 1.4);
   // the footprint is not always a full rectangle: move the landing inwards until there is roof under and around it
@@ -1777,6 +2180,25 @@ function throwPresent() {
   if (Math.random() < 0.4) grunt(7 + Math.floor(Math.random() * 2));
   player.climb = { mode: 'up', house: h, t: 0, sx: player.x, sz: player.z, wx, wz, rx, rz, face: Math.atan2(rx - wx || h.x - wx, rz - wz || h.z - wz) };
   sfx.toss();
+}
+// another roof within a stride of the edge he is walking off, and not too far above
+function hopTarget(v) {
+  const r = player.roof, s0 = v < 0 ? -1 : 1, ux = Math.sin(player.h) * s0, uz = Math.cos(player.h) * s0;
+  for (let s = 0.7; s <= 4.3; s += 0.3) {
+    const x = player.x + ux * s, z = player.z + uz * s;
+    for (const o of roofs) {
+      if (o === r || Math.abs(x - o.x) > o.w / 2 - 0.45 || Math.abs(z - o.z) > o.d / 2 - 0.45) continue;
+      const y = roofAt(o, x, z);
+      if (y !== null && y - player.y < 4.3) return { o, x, z, y };
+    }
+  }
+  return null;
+}
+function leaveRoof(v) {             // off the edge: across to the next roof if there is one, otherwise down
+  const t = hopTarget(v);
+  if (!t) return jumpDown();
+  player.climb = { mode: 'hop', house: t.o, t: 0, sx: player.x, sy: player.y, sz: player.z, rx: t.x, rz: t.z, ry: t.y, T: 0.38 + Math.abs(t.y - player.y) * 0.09, face: Math.atan2(t.x - player.x, t.z - player.z) };
+  player.roof = null;
 }
 // stepping past the edge of a roof: drop to the ground just outside the nearest wall
 function jumpDown() {
@@ -1797,7 +2219,7 @@ function updateClimb(dt) {
   c.t += dt;
   let x = player.x, y = player.y, z = player.z;
   if (c.mode === 'up') {
-    const T1 = 0.3, T2 = T1 + 0.75, ry = roofY(h, c.rx, c.rz);
+    const ry = roofY(h, c.rx, c.rz), T1 = 0.3, T2 = T1 + 0.75 * Math.max(1, ry / 6);      // a ladder takes longer
     if (c.t < T1) {                                   // run-up to the wall
       const k = smooth(c.t / T1);
       x = c.sx + (c.wx - c.sx) * k; z = c.sz + (c.wz - c.sz) * k; y = 0;
@@ -1808,9 +2230,16 @@ function updateClimb(dt) {
     } else {                                          // landed: control returns
       Object.assign(player, { x: c.rx, z: c.rz, rx: c.rx, rz: c.rz, y: ry, h: c.face, roof: h, climb: null });
       game.shake = 0.12; sfx.thud();
+      if (h.bld && !game.roofTip) { game.roofTip = true; toast('屋根の端から隣の屋根へ跳び移れる'); }
       return;
     }
     pose(santa, 1, -0.5, 0.5);
+  } else if (c.mode === 'hop') {                      // from one roof across to the next
+    const k = Math.min(1, c.t / c.T);
+    x = c.sx + (c.rx - c.sx) * k; z = c.sz + (c.rz - c.sz) * k;
+    y = c.sy + (c.ry - c.sy) * k + Math.sin(k * Math.PI) * (1.1 + Math.max(0, c.ry - c.sy) * 0.25);
+    pose(santa, 1, -0.5, 0.5);
+    if (k >= 1) { Object.assign(player, { x: c.rx, z: c.rz, rx: c.rx, rz: c.rz, y: c.ry, h: c.face, roof: h, climb: null }); game.shake = 0.1; sfx.thud(); return; }
   } else if (c.mode === 'drop') {
     const k = c.t / 0.9;
     if (!c.gift) { c.gift = makePresent(); sfx.toss(); }
@@ -1980,7 +2409,7 @@ function policeAI(c, dt) {
         let bd = 1e9;
         for (const [ox, oz] of [[PITCH, 0], [-PITCH, 0], [0, PITCH], [0, -PITCH]]) {
           const nx = cx + ox, nz = cz + oz;
-          if (Math.abs(nx) > HALF || Math.abs(nz) > HALF) continue;
+          if (Math.abs(nx) > HALF || Math.abs(nz) > HALF || edgeShut(cx, cz, nx, nz)) continue;
           const nd = Math.hypot(gx - nx, gz - nz);
           if (nd < bd) { bd = nd; c.node = { x: nx, z: nz }; }
         }
@@ -2335,12 +2764,15 @@ function updateEnemies(dt, playing, speed) {
 // ---------- pedestrians ----------
 const peds = [];
 const PED_R = 20.4;       // they walk round the blocks on the pavement
+const PED_BLOCKS = [];      // more people about where the shops and flats are; nobody walks round the school, its building stands across the old street
+for (let i = 0; i < N; i++) for (let j = 0; j < N; j++) { const n = { s: 4, a: 2, p: 3, S: 0 }[PLAN[j][i]] ?? 1; for (let k = 0; k < n; k++) PED_BLOCKS.push([i, j]); }
 function spawnPeds() {
   for (const p of peds) scene.remove(p.fig);
   peds.length = 0;
-  for (let i = 0; i < (MOBILE ? 16 : 28); i++) {
+  for (let i = 0; i < (MOBILE ? 18 : 36); i++) {
+    const [pi, pj] = pick(PED_BLOCKS);
     const fig = makeFigure(pick([0x3b5f8a, 0x6a4a7a, 0x4a6a4a, 0x8a5a3a, 0x555c6a, 0xa04040, 0xc0a040]), false);
-    peds.push({ fig, bx: blockPos(Math.floor(rand(0, N))), bz: blockPos(Math.floor(rand(0, N))), s: rand(0, 4), dir: pick([-1, 1]), v: rand(1.6, 2.6), t: rand(0, 9), x: 0, z: 0, h: 0, dead: false });
+    peds.push({ fig, bx: blockPos(pi), bz: blockPos(pj), s: rand(0, 4), dir: pick([-1, 1]), v: rand(1.6, 2.6), t: rand(0, 9), x: 0, z: 0, h: 0, dead: false });
   }
 }
 const stains = [];
@@ -2525,8 +2957,11 @@ const PICKUP_N = 4;
 const pickups = [], tracers = [], rockets = [], bursts = [];
 const beamMats = {};
 function roadSpot() {
-  const c = roadC(Math.floor(rand(0, N + 1))), a = rand(-HALF + 12, HALF - 12), o = rand(-4, 4);
-  return Math.random() < 0.5 ? { x: a, z: c + o } : { x: c + o, z: a };
+  for (;;) {
+    const c = roadC(Math.floor(rand(0, N + 1))), a = rand(-HALF + 12, HALF - 12), o = rand(-4, 4);
+    const p = Math.random() < 0.5 ? { x: a, z: c + o } : { x: c + o, z: a };
+    if (!shutAt(p.x, p.z)) return p;
+  }
 }
 // a chunky model of each gun, lying along x, about a metre long
 // [file, length in metres, turn about y, turn about x] so that the barrel points along +x with the sights on top
@@ -2590,6 +3025,7 @@ function disable(c, time, ix, iz) {
 }
 function explode(x, z) {
   let n = 0;
+  for (const p of pumps) if (!p.dead && p.fuse < 0 && Math.hypot(p.x - x, p.z - z) < 9) p.fuse = rand(0.15, 0.6);      // petrol pumps nearby go up a moment later
   for (const c of police) {
     const dx = c.x - x, dz = c.z - z, d = Math.hypot(dx, dz);
     if (!c.police || d > 10) continue;
@@ -2698,6 +3134,8 @@ function shoot() {
         const car = cars.find((c) => c !== player.car && !c.wreck && Math.hypot(c.x - x, c.z - z) < 2.0);
         const man = car ? null : people.find((o) => !o.dead && Math.hypot(o.x - x, o.z - z) < 0.9);
         const wall = !car && !man && colliders.some((b) => x > b.x0 && x < b.x1 && z > b.z0 && z < b.z1);
+        const pm = pumps.find((p) => !p.dead && Math.hypot(p.x - x, p.z - z) < 1.2);
+        if (pm) { blowPump(pm); len = d; break; }
         if (!car && !man && !wall) continue;
         if (car) { addDamage(car, W.dmg); if (car.police) game.crime += W.dmg / 5; }
         if (man) killPerson(man, dx * 6, dz * 6, 'shot');
@@ -2868,6 +3306,34 @@ function updateWeapons(dt, playing) {
   if (w) { $('wname').textContent = WEAPONS[w.type].name + (player.arsenal.length > 1 ? '  ' + (player.arsenal.indexOf(w) + 1) + '/' + player.arsenal.length : ''); $('wammo').textContent = w.ammo; }
 }
 
+function blowPump(p) {
+  if (p.dead) return;
+  p.dead = true; p.fuse = -1; p.g.scale.y = 0.3;
+  p.g.traverse((o) => { if (o.isMesh) { o.userData.mat ??= o.material; o.material = lam(0x151517); } });
+  explode(p.x, p.z);
+  wreckage(p.x, 1.2, p.z, 8); fires.push({ x: p.x, z: p.z, t: 0, life: 10 });
+  game.crime += 1;
+}
+// petrol pumps (shot, rammed or caught in a blast) and the parcels waiting on high roofs
+function updateTown(dt) {
+  for (const p of pumps) {
+    if (p.dead) continue;
+    if (p.fuse >= 0) { p.fuse -= dt; if (p.fuse < 0) { blowPump(p); continue; } }
+    for (const c of cars) {             // driven into at speed (checked just before the bumper arrives: the collision itself stops the car)
+      const dx = p.x - c.x, dz = p.z - c.z, d = Math.hypot(dx, dz), sp = Math.hypot(c.vx, c.vz);
+      if (d < 3.6 && sp > 7 && c.vx * dx + c.vz * dz > 0.85 * sp * d) { blowPump(p); break; }
+    }
+  }
+  for (const c of caches) {
+    if (c.wait > 0) { c.wait -= dt; c.g.visible = c.wait <= 0; continue; }
+    c.g.rotation.y += dt * 1.5;
+    if (game.mode === 'play' && player.roof === c.roof && Math.hypot(player.x - c.x, player.z - c.z) < 1.8) {
+      c.wait = 80; c.g.visible = false;
+      game.time += 8; toast('屋根の荷物　+8s', 'good'); sfx.chime();
+      fireworks(c.x, c.g.position.y + 3, c.z);
+    }
+  }
+}
 // Santa on the roof of a lived-in house: the people inside hear him, talk about it, and eventually someone comes out to look.
 function updateHome(dt) {
   const on = game.mode === 'play' && player.roof && player.roof.home && !player.roof.alerted ? player.roof : null;
@@ -3109,14 +3575,14 @@ function update(dt) {
     pose(santa, sw, -sw, sw);
     if (player.roof) {            // kept on the roof, standing on its slope
       const r = player.roof;
-      if (Math.abs(player.x - r.x) > r.w / 2 - 0.3 || Math.abs(player.z - r.z) > r.d / 2 - 0.3) jumpDown();      // walked off the edge
+      if (Math.abs(player.x - r.x) > r.w / 2 - 0.3 || Math.abs(player.z - r.z) > r.d / 2 - 0.3) leaveRoof(v);      // walked off the edge
       else {
         const ry = roofAt(r, player.x, player.z);
         if (ry !== null) { player.y = ry; player.rx = player.x; player.rz = player.z; }
         else {                    // nothing underfoot: a seam in the roof if there is roof again just ahead, otherwise the edge
           const dx = player.x - (player.rx ?? player.x), dz = player.z - (player.rz ?? player.z), dl = Math.hypot(dx, dz) || 1;
           const ahead = (k) => roofAt(r, player.x + (dx / dl) * k, player.z + (dz / dl) * k) !== null;
-          if (!(dl < 1.4 && (ahead(0.6) || ahead(1.2)))) jumpDown();
+          if (!(dl < 1.4 && (ahead(0.6) || ahead(1.2)))) leaveRoof(v);
         }
       }
     }
@@ -3125,6 +3591,7 @@ function update(dt) {
   }
   updateVictims(dt);
   updateHome(dt);
+  updateTown(dt);
   if (Math.abs(camera.position.x) + Math.abs(camera.position.z) < 90) for (const m of critters) m.update(dt);
   for (let i = figures.length - 1; i >= 0; i--) {          // advance the animation of everyone visible and nearby
     const f = figures[i];
@@ -3256,10 +3723,17 @@ function update(dt) {
     g2.fillStyle = 'rgba(8, 10, 24, .62)'; g2.fillRect(0, 0, S2, S2);
     g2.strokeStyle = 'rgba(243, 238, 228, .3)'; g2.lineWidth = ROAD * k * 0.55;
     g2.beginPath();
-    for (let i = 0; i <= N; i++) { const c = roadC(i); g2.moveTo(mx(c), mz(-HALF)); g2.lineTo(mx(c), mz(HALF)); g2.moveTo(mx(-HALF), mz(c)); g2.lineTo(mx(HALF), mz(c)); }
+    for (let i = 0; i <= N; i++) {
+      const c = roadC(i);
+      g2.moveTo(mx(-HALF), mz(c)); g2.lineTo(mx(HALF), mz(c));
+      for (let l = 0; l < N; l++) if (!CLOSED.some((s) => s.k === i && s.l === l)) { g2.moveTo(mx(c), mz(roadC(l))); g2.lineTo(mx(c), mz(roadC(l + 1))); }
+    }
     g2.stroke();
+    g2.fillStyle = 'rgba(243, 238, 228, .17)';
+    for (const r of roofs) if (r.bld && r.w > 5 && r.d > 5) g2.fillRect(mx(r.x - r.w / 2), mz(r.z - r.d / 2), r.w * k, r.d * k);
     const dot = (x, z, r, col) => { g2.fillStyle = col; g2.beginPath(); g2.arc(mx(x), mz(z), r, 0, 6.3); g2.fill(); };
     for (const pk of pickups) dot(pk.x, pk.z, 2.2, '#9aa4b4');
+    for (const c of caches) if (c.wait <= 0) dot(c.x, c.z, 1.7, '#ffd45e');
     for (const k of medkits) if (k.wait <= 0) dot(k.x, k.z, 2.6, '#5cff8a');
     if (game.target) { g2.fillStyle = game.gold ? '#ff5ad0' : '#e6c170'; g2.fillRect(mx(game.target.x) - 4, mz(game.target.z) - 4, 8, 8); }
     const flash = Math.floor(game.clock * 4) % 2 ? '#ff3b3b' : '#4a7dff';
@@ -3344,4 +3818,4 @@ requestAnimationFrame(frame);
 // for debugging in the console
 $('start').disabled = false;
 $('start').textContent = 'START';
-window.__g = { makeFigure, figures, santa, STOUT_POSE, album, snapPhoto, startPhoto, startDawn, hurt, busted, gunModel, makeCar, held, medkits, MODELS, rockets, draw, isFancy: () => fancy, peds, addDamage, pickups, tracers, WEAPONS, game, player, cars, houses, victims, police, keys, use, throwPresent, start, update, renderer, scene, camera };
+window.__g = { roofs, pumps, caches, colliders, makeFigure, figures, santa, STOUT_POSE, album, snapPhoto, startPhoto, startDawn, hurt, busted, gunModel, makeCar, held, medkits, MODELS, rockets, draw, isFancy: () => fancy, peds, addDamage, pickups, tracers, WEAPONS, game, player, cars, houses, victims, police, keys, use, throwPresent, start, update, renderer, scene, camera };
