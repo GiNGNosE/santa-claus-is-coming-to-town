@@ -22,7 +22,9 @@ const $ = (id) => document.getElementById(id);
 // ---------- renderer / scene ----------
 const canvas = $('c');
 const renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
-renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+const MOBILE = matchMedia('(pointer: coarse)').matches || (navigator.maxTouchPoints > 0 && Math.min(innerWidth, innerHeight) < 600);      // a phone or tablet: touch controls, lighter picture
+if (MOBILE) document.body.classList.add('mobile');
+renderer.setPixelRatio(Math.min(devicePixelRatio, MOBILE ? 1.5 : 2));
 const scene = new THREE.Scene();
 const SKY = 0x0d1838;
 scene.background = new THREE.Color(SKY);
@@ -936,6 +938,9 @@ const player = { x: 0, z: START_Z, h: Math.PI / 2, car: null, walk: 0, anim: nul
 const game = { mode: 'title', time: START_TIME, score: 0, target: null, shake: 0, camH: Math.PI / 2, camX: 0, camZ: START_Z, clock: 0 };
 const keys = { up: false, down: false, left: false, right: false, fire: false };
 const mouse = { ndc: new THREE.Vector2(), used: false };
+let touchedAt = -1e9;
+addEventListener('touchstart', () => { touchedAt = performance.now(); }, { passive: true });
+const fromTouch = () => performance.now() - touchedAt < 1200;
 const _aimRay = new THREE.Raycaster(), _aimPlane = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0), _aimHit = new THREE.Vector3();
 function aimAngle() {                // direction from Santa to the point on the ground under the pointer
   _aimRay.setFromCamera(mouse.ndc, camera);
@@ -943,8 +948,8 @@ function aimAngle() {                // direction from Santa to the point on the
   if (!_aimRay.ray.intersectPlane(_aimPlane, _aimHit)) return player.h;
   return Math.atan2(_aimHit.x - player.x, _aimHit.z - player.z);
 }
-addEventListener('mousemove', (e) => { mouse.ndc.set((e.clientX / innerWidth) * 2 - 1, -(e.clientY / innerHeight) * 2 + 1); mouse.used = true; mouse.at = performance.now(); });
-canvas.addEventListener('mousedown', (e) => { if (e.button === 0 && game.mode === 'play') { keys.fire = true; mouse.down = true; mouse.at = performance.now(); } });
+addEventListener('mousemove', (e) => { if (fromTouch()) return; mouse.ndc.set((e.clientX / innerWidth) * 2 - 1, -(e.clientY / innerHeight) * 2 + 1); mouse.used = true; mouse.at = performance.now(); });
+canvas.addEventListener('mousedown', (e) => { if (e.button === 0 && game.mode === 'play' && !fromTouch()) { keys.fire = true; mouse.down = true; mouse.at = performance.now(); } });
 addEventListener('mouseup', (e) => { if (e.button === 0) { keys.fire = false; mouse.down = false; } });
 function nextWeapon() {
   if (player.arsenal.length > 1) player.weapon = player.arsenal[(player.arsenal.indexOf(player.weapon) + 1) % player.arsenal.length];
@@ -1832,8 +1837,36 @@ addEventListener('keydown', (e) => {
 });
 addEventListener('keyup', (e) => { if (KEYMAP[e.code]) keys[KEYMAP[e.code]] = false; });
 addEventListener('blur', () => { for (const k in keys) keys[k] = false; });
+addEventListener('contextmenu', (e) => { if (MOBILE) e.preventDefault(); });      // a long press must not open a menu
 
-if ('ontouchstart' in window || navigator.maxTouchPoints > 0) $('touch').classList.add('on');
+if (MOBILE) $('touch').classList.add('on');
+// the left thumb: a stick that appears where the thumb lands; up is go, down is back, sideways turns (gently or hard, by how far it is pushed)
+const stick = { on: false, id: -1, x: 0, y: 0, cx: 0, cy: 0 };
+{
+  const zone = $('stickZone'), base = $('stickBase'), knob = $('stickKnob'), R = 56;
+  const set = (e) => {
+    let dx = e.clientX - stick.cx, dy = e.clientY - stick.cy;
+    const d = Math.hypot(dx, dy); if (d > R) { dx *= R / d; dy *= R / d; }
+    stick.x = dx / R; stick.y = dy / R;
+    knob.style.transform = `translate(${dx}px, ${dy}px)`;
+    keys.up = stick.y < -0.28; keys.down = stick.y > 0.6; keys.left = stick.x < -0.3; keys.right = stick.x > 0.3;
+  };
+  const end = (e) => {
+    if (e.pointerId !== stick.id) return;
+    stick.on = false; stick.id = -1; stick.x = stick.y = 0; base.classList.remove('on');
+    keys.up = keys.down = keys.left = keys.right = false;
+  };
+  zone.addEventListener('pointerdown', (e) => {
+    if (stick.on) return;
+    e.preventDefault();
+    stick.on = true; stick.id = e.pointerId; stick.cx = e.clientX; stick.cy = e.clientY;
+    base.style.left = e.clientX + 'px'; base.style.top = e.clientY + 'px'; base.classList.add('on');
+    try { zone.setPointerCapture(e.pointerId); } catch (err) { /* older browsers */ }
+    set(e);
+  });
+  zone.addEventListener('pointermove', (e) => { if (stick.on && e.pointerId === stick.id) set(e); });
+  for (const ev of ['pointerup', 'pointercancel']) zone.addEventListener(ev, end);
+}
 for (const b of document.querySelectorAll('#touch button')) {
   const k = b.dataset.k, a = b.dataset.a;
   b.addEventListener('pointerdown', (e) => { e.preventDefault(); if (k) keys[k] = true; else if (a === 'use') use(); else if (a === 'swap') nextWeapon(); else throwPresent(); });
@@ -2274,7 +2307,7 @@ const PED_R = 20.4;       // they walk round the blocks on the pavement
 function spawnPeds() {
   for (const p of peds) scene.remove(p.fig);
   peds.length = 0;
-  for (let i = 0; i < 28; i++) {
+  for (let i = 0; i < (MOBILE ? 16 : 28); i++) {
     const fig = makeFigure(pick([0x3b5f8a, 0x6a4a7a, 0x4a6a4a, 0x8a5a3a, 0x555c6a, 0xa04040, 0xc0a040]), false);
     peds.push({ fig, bx: blockPos(Math.floor(rand(0, N))), bz: blockPos(Math.floor(rand(0, N))), s: rand(0, 4), dir: pick([-1, 1]), v: rand(1.6, 2.6), t: rand(0, 9), x: 0, z: 0, h: 0, dead: false });
   }
@@ -2968,7 +3001,7 @@ function update(dt) {
   game.clock += dt;
   const free = playing && !player.anim && !player.climb && !player.photo;
   const thr = free ? (keys.up ? 1 : 0) - (keys.down ? 1 : 0) : 0;
-  const steer = free ? (keys.left ? 1 : 0) - (keys.right ? 1 : 0) : 0;
+  const steer = !free ? 0 : stick.on ? -clamp((Math.abs(stick.x) - 0.15) / 0.7, 0, 1) * Math.sign(stick.x) : (keys.left ? 1 : 0) - (keys.right ? 1 : 0);
 
   for (const c of police) { if (playing && c.police && !(c.disabled > 0) && !c.out) policeAI(c, dt); else c.ai = null; }
   for (const c of cars) if (c.route0) { if (c.driver && !c.wreck && c !== player.car && game.mode !== 'title') trafficAI(c, dt); else c.ai = null; }
@@ -3142,6 +3175,7 @@ function update(dt) {
       else if (player.car && gap <= 14) text = '<b>E</b> 降りて壁へ';
       else if (!player.car && nearestCar()) text = nearestCar().stolen ? '<b>E</b> 車に乗る' : '<b>E</b> 車を奪う';
     }
+    if (MOBILE) text = text.replace('<b>SPACE</b>', '<b>跳ぶ</b>').replace('<b>E</b>', '<b>乗降</b>');      // on a phone the hints name the buttons, not keys
     if (text) { if (hint.innerHTML !== text) hint.innerHTML = text; hint.classList.add('on'); }
     else hint.classList.remove('on');
   }
@@ -3188,7 +3222,8 @@ const composer = new EffectComposer(renderer, new THREE.WebGLRenderTarget(innerW
 composer.addPass(new RenderPass(scene, camera));
 composer.addPass(new UnrealBloomPass(new THREE.Vector2(innerWidth, innerHeight), 0.38, 0.5, 1.0));
 composer.addPass(new OutputPass());
-let fancy = true, slowFor = 0;
+let fancy = !MOBILE, slowFor = 0;
+if (MOBILE) moonLight.castShadow = false;
 function draw() {
   if (fancy) composer.render(); else renderer.render(scene, camera);
 }
@@ -3229,7 +3264,7 @@ function frame(now) {
   if (raw < 0.2) slowFor = raw > 0.034 ? slowFor + raw : Math.max(0, slowFor - raw);
   if (fancy && slowFor > 3) { fancy = false; moonLight.castShadow = false; renderer.setPixelRatio(1); resize(); }
   game.realDt = dt;
-  if (!window.__pause) update(dt * slowScale(dt));      // debugging: freeze the world for a screenshot
+  if (!window.__pause && !(MOBILE && innerHeight > innerWidth && game.mode === 'play')) update(dt * slowScale(dt));      // debugging: freeze the world for a screenshot
   draw();
   requestAnimationFrame(frame);
 }
