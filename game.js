@@ -1512,8 +1512,8 @@ const SHOUTS_OWNER = [['o1', 'こらー！わしの車！'], ['o2', '泥棒ー�
 let ac = null, engGain = null, engSrc = null, eng12Src = null, engA = null, eng12 = null, sirenGain = null, heliGain = null, radio = null, radioGain = null;
 const SND = {};
 const VOICES = true;       // spoken lines (Japanese, generated with ElevenLabs); set to false for text only
-const BUILD = 60;            // bump when a sound file changes, so browsers do not play a stale copy
-const SOUND_FILES = ['amb_town', 'amb_crowd', 'amb_birds', 'car_pass', 'door_open', 'door_close', 'engine', 'engine_v12', 'start', 'thump', 'horn', 'shot_pistol', 'shot_smg', 'shot_shotgun', 'shot_ak', 'rocket', 'crash', 'bodyhit', 'pickup', 'medkit', 'boom1', 'boom2', 'cannon', 'siren', 'heli', 'tick', 'rooster', 'sting', 'shutter', 'voice/n_ph', 'voice/cheese_a', 'voice/cheese_t', 'voice/cheese_g', 'voice/cheese_x', 'voice/cheese_y', 'voice/cheese_z', 'voice/pm13x', 'voice/pm13y', 'voice/pm13z', ...[1, 2, 3, 4, 5, 6, 7, 8].map((i) => 'voice/n_k' + i), 'voice/n_s21', 'voice/n_s22', 'voice/n_s23', 'voice/n_s24', ...[1, 2, 3, 4, 5, 6].map((i) => 'voice/n_q' + i), ...[1, 2, 3, 4, 5].map((i) => 'voice/n_r' + i), ...[1, 2, 3, 4, 5, 6, 7, 8].map((i) => 'voice/n_c' + i), ...Array.from({ length: 10 }, (_, i) => 'voice/mn' + (i + 1)),
+const BUILD = 61;            // bump when a sound file changes, so browsers do not play a stale copy
+const SOUND_FILES = ['amb_town', 'amb_crowd', 'amb_birds', 'car_pass', 'door_open', 'door_close', 'engine', 'engine_v12', 'start', 'thump', 'horn', 'shot_pistol', 'shot_smg', 'shot_shotgun', 'shot_ak', 'rocket', 'crash', 'bodyhit', 'pickup', 'medkit', 'boom1', 'boom2', 'cannon', 'siren', 'heli', 'tick', 'rooster', 'sting', 'shutter', 'voice/n_ph', 'voice/cheese_a', 'voice/cheese_t', 'voice/cheese_g', 'voice/cheese_x', 'voice/cheese_y', 'voice/cheese_z', 'voice/pm13x', 'voice/pm13y', 'voice/pm13z', ...[1, 2, 3, 4, 5, 6, 7, 8].map((i) => 'voice/n_k' + i), 'voice/n_s21', 'voice/n_s22', 'voice/n_s23', 'voice/n_s24', ...[1, 2, 3, 4, 5, 6].map((i) => 'voice/n_q' + i), ...[1, 2, 3, 4, 5].map((i) => 'voice/n_r' + i), ...[1, 2, 3, 4, 5, 6, 7, 8].map((i) => 'voice/n_c' + i), ...Array.from({ length: 10 }, (_, i) => 'voice/mn' + (i + 1)), ...[1, 2, 3, 4, 5, 6, 7, 8].flatMap((i) => ['voice/m' + i, 'voice/n_p' + i]),
   ...[1, 2, 3, 4, 5, 6].flatMap((i) => ['voice/v' + i + 'a', 'voice/v' + i + 'b']),
   ...Array.from({ length: 16 }, (_, i) => ['k', 'j', 'b'].map((v) => 'voice/t' + (i + 1) + v)).flat(), 'voice/p1', 'voice/p2', 'voice/p3', 'voice/p4', 'voice/p5', 'voice/p6', 'voice/p7', 'voice/p8', ...Array.from({ length: 9 }, (_, i) => 'voice/n_g' + (i + 1)), ...Array.from({ length: 20 }, (_, i) => 'voice/n_s' + (i + 1)),
   ...Array.from({ length: 12 }, (_, i) => ['a', 't', 'g'].map((v) => 'voice/pf' + (i + 1) + v).concat(['x', 'y', 'z'].map((v) => 'voice/pm' + (i + 1) + v))).flat(),
@@ -1853,15 +1853,21 @@ function santaReply(file, text, delayMs) {      // he answers once the other voi
 const MEGA = [['n1', 'そこ、止まりなさい！', 0, 'foot'], ['n2', 'そこの赤い服の男、止まりなさい！', 0, 'foot'], ['n3', '前の車、左に寄せて止まりなさい！', 0, 'car'],
   ['n4', '運転手さん、エンジンを切って降りてきなさい！', 0, 'car'], ['n5', '武器を捨てなさい！', 0, 'gun'], ['n6', 'これ以上逃げても無駄だ。止まりなさい！', 0],
   ['n7', '袋を置いて、両手を見えるところに出しなさい！', 0, 'foot'], ['n8', '付近の住民の方は、家から出ないでください', 0, 'hot'], ['n9', '不審者は赤い服、白いひげ、大きな袋を所持。現在も逃走中', 0],
-  ['n10', '止まれ！止まらないと撃つぞ！', 0, 'hot']];
+  ['n10', '止まれ！止まらないと撃つぞ！', 0, 'hot'],
+  // the banter: [file, text, which of Santa's answers, when, true]. These are heard from one star; the plain orders above start at two
+  [1, 'そこのサンタ！免許証と、トナカイの登録証を見せなさい！', 1, '', true], [2, 'その車、ソリじゃないだろ！降りなさい！', 2, 'car', true], [3, '袋の中身を見せろ！まさか全部、銃じゃないだろうな！', 8, 'gun', true],
+  [4, 'サンタクロース、君は完全に包囲されている！', 3, '', true], [5, '不法侵入、96件！煙突は玄関じゃないぞ！', 5, '', true], [6, '残業させるな！こっちもクリスマスなんだ！', 6, '', true],
+  [7, 'お前のせいで、うちの子がサンタを信じなくなったぞ！', 7, '', true], [8, 'プレゼントを地面に置け！', 4, '', true]];
+const SANTA_P = ['トナカイに登録証なんかあるか！', '今夜はこれがソリだ！', '包囲？ 煙突から出るさ', 'これは子供のだ、触るな！', '1000年これでやってんだよ！', 'お互い様だ。帰って寝ろ！', 'それは親の仕事だろ！', '半分はぬいぐるみだ！'];      // to the police
 let megaBag = null, megaNext = 0, megaCurve = null;
 function megaphone() {
-  if (game.mode !== 'play' || game.clock < megaNext || voiceBusy() || game.home || wantedLevel() < 2 || !game.visible) return;      // at one star they only walk up; the loudhailer starts at two
+  if (game.mode !== 'play' || game.clock < megaNext || voiceBusy() || game.home || wantedLevel() < 1 || !game.visible) return;
   let from = null, bd = 75;
   for (const c of police) if (c.police && !c.wreck && !c.tank) { const d = Math.hypot(c.x - player.x, c.z - player.z); if (d < bd) { bd = d; from = c; } }
   if (!from) return;
   megaBag ??= MEGA.slice().sort(() => Math.random() - 0.5);
-  const ix = megaBag.findIndex((m) => m[3] === 'car' ? !!player.car : m[3] === 'foot' ? !player.car : m[3] === 'gun' ? !!player.weapon && !player.car : m[3] === 'hot' ? wantedLevel() >= 3 : true);
+  const lv = wantedLevel();
+  const ix = megaBag.findIndex((m) => !m[4] && lv < 2 ? false : m[3] === 'car' ? !!player.car : m[3] === 'foot' ? !player.car : m[3] === 'gun' ? !!player.weapon && !player.car : m[3] === 'hot' ? wantedLevel() >= 3 : true);
   megaNext = game.clock + rand(32, 55);
   if (ix < 0) return;
   const [f, text, ans] = megaBag.splice(ix, 1)[0], buf = SND['voice/m' + f];
@@ -1876,6 +1882,7 @@ function megaphone() {
     src.connect(hp).connect(pk).connect(ws).connect(lp).connect(g).connect(mix.voice); src.start();
     voiceTake(buf, 1); lineTake(src, buf.duration); len = buf.duration;
   }
+  if (ans && Math.random() < 0.65 * CHATTY && once('p' + ans)) santaReply('n_p' + ans, SANTA_P[ans - 1], len * 1000 + 300);
 }
 // two passers-by near Santa exchange a couple of lines: [who speaks first, their voice, text, who answers, voice, text]
 const CONVO = [[1, 'f', 'a', '今年もサンタ、来るかな', 'm', 'x', 'さあな。うち、煙突ないし'], [2, 'm', 'y', '雪、積もりそうだな', 'f', 't', 'あとで雪かき、お願いね'], [3, 'f', 't', 'ケーキ、買い忘れた！', 'm', 'x', 'この時間じゃ、もう無理だろ'],
