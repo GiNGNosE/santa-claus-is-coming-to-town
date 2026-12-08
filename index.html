@@ -117,6 +117,12 @@
   /* car radio: station and track, shown for a few seconds when the music starts */
   #radio { position: absolute; top: 92px; left: 50%; transform: translate(-50%, -8px) rotate(-3deg); text-align: center; opacity: 0; transition: opacity .3s, transform .3s; white-space: nowrap; }
   #radio.on { opacity: 1; transform: translate(-50%, 0) rotate(-3deg); }
+  body.incar #radio { opacity: 1; }                 /* in a car the station stays up, small; the track title comes and goes */
+  body.incar #radio:not(.on) { transform: translate(-50%, -14px) rotate(-3deg) scale(.62); }
+  #radio em { transition: opacity .3s; }
+  #radio:not(.on) em { opacity: 0; }
+  #radio kbd { display: inline-block; margin-left: 9px; padding: 1px 6px; font: 700 13px/1.3 var(--sans); background: #08080c; color: var(--gold); border-radius: 3px; vertical-align: 2px; letter-spacing: 0; }
+  body.mobile #radio kbd { display: none; }
   #radio span { display: inline-block; padding: 7px 16px 5px; background: var(--gold); color: #08080c; box-shadow: 4px 4px 0 #08080c;
     font: italic 900 22px/1 Impact, Haettenschweiler, "Arial Narrow Bold", "Avenir Next Condensed", sans-serif; letter-spacing: .1em; text-transform: uppercase; text-shadow: none; }
   #radio em { display: block; margin-top: 10px; font: italic 800 15px/1 "Avenir Next Condensed", "Helvetica Neue", sans-serif; letter-spacing: .1em; color: #fff;
@@ -389,7 +395,7 @@
     <div id="dist">0 M</div>
   </div>
   <canvas id="map" width="300" height="300"></canvas>
-  <div id="radio"><span id="station">North Pole FM</span><em id="track"></em></div>
+  <div id="radio"><span><b id="station" style="font-weight:inherit">North Pole FM</b><kbd>R</kbd></span><em id="track"></em></div>
   <div id="lock"></div>
   <div id="weapon"><img id="wicon" alt=""><div class="wrow"><span id="wname"></span><span id="wammo" class="num"></span></div></div>
   <div id="hint"></div>
@@ -1470,6 +1476,6 @@
 <div id="viewer"><img id="viewImg" alt="photo with Santa"><a id="viewSave" class="save" download="santa-photo.jpg">DOWNLOAD</a></div>
 
 <script type="importmap">{ "imports": { "three": "./vendor/three.module.js" } }</script>
-<script type="module" src="./game.js?v=125"></script>
+<script type="module" src="./game.js?v=126"></script>
 </body>
 </html>
