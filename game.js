@@ -245,7 +245,7 @@ function snowify(mat, lo, hi) {
 // realistic guns, cars and decorations (Sketchfab, CC-BY - credits in assets/models/SOURCES.txt)
 {
   const gl = new GLTFLoader();
-  await Promise.all(['police', 'priora', 'vaz', 'ak', 'uzi', 'shotgun', 'rpg', 'glock', 'house_a', 'house_b', 'house_c'].map(async (n) => {
+  await Promise.all(['police', 'priora', 'vaz', 'revuelto', 'ak', 'uzi', 'shotgun', 'rpg', 'glock', 'house_a', 'house_b', 'house_c'].map(async (n) => {
     const sc = (await gl.loadAsync('./assets/models/' + n + '.glb?v=2')).scene;
     const junk = [];
     sc.traverse((o) => {
@@ -254,6 +254,7 @@ function snowify(mat, lo, hi) {
       o.castShadow = true; o.receiveShadow = true; o.frustumCulled = !o.isSkinnedMesh;
       if (n === 'rpg' && o.material.name === 'rocket') { junk.push(o); return; }        // a spare round that floats beside the launcher
       const m = o.material;
+      if (n === 'revuelto') { o.receiveShadow = false; if (/Emission_Red/.test(m.name)) { m.emissive.set(0xff1a1a); m.emissiveIntensity = 1.6; } if (/HeadLights|Emitter/.test(m.name)) { m.emissive.set(0xfff0c8); m.emissiveIntensity = 1.4; } if (/car_paint|CarPaint/.test(m.name)) { m.metalness = 0.55; m.roughness = 0.22; } }
       if (m.transmission > 0) { m.transmission = 0; m.transparent = true; m.opacity = 0.55; m.color.set(0x1a2230); }      // plain tinted glass: no extra render pass
       if (n.startsWith('house') && !/glass/i.test(m.name) && !m.userData.snow) { m.userData.snow = true; snowify(m, 0.35, 0.75); }      // snow lies on the roofs
       let stripped = false;
@@ -815,9 +816,10 @@ function yardBlock(bx, bz) {
   container(bx - 13, bz + 7, true, 1); container(bx - 13, bz + 9.7, true, 2); container(bx - 13, bz + 12.4, true, 3);
   makeCache(container(bx - 13, bz + 15.1, true, 3), 1.5, 0);
   container(bx + 3, bz + 13, false, 2); container(bx + 5.7, bz + 13, false, 1); container(bx + 14, bz + 12, true, 1);
-  crates(bx - 3, bz + 4); crates(bx + 15, bz + 3, 2); dumpster(bx + 15.5, bz - 16);
+  crates(bx - 3, bz + 4); crates(bx + 8.5, bz + 5.5, 2); dumpster(bx + 15.5, bz - 16);
   billboard(bx + 18.5, bz + 3, false, 11, 'si_black');
   lotCars.push([bx - 4, bz + 3, Math.PI / 2, 'truck']);
+  lotCars.push([bx + 14.6, bz + 3, 0, 'sport']);      // every night, under the black billboard: for whoever finds it
   for (const a of [-17.5, 17.5]) { lampPost(bx + a, bz + 18, 8); }
 }
 function schoolBus(x, z) {
@@ -1240,7 +1242,7 @@ const GLASS = new THREE.MeshLambertMaterial({ color: 0x8fb0d8, transparent: true
 const SEAT_SCALE = 0.72, DOOR_OPEN = 1.2;
 const cars = [];
 const CAR_S = 0.72;         // the car models are about 6 units long
-const GLB_YAW = { police: Math.PI / 2, priora: Math.PI / 2, vaz: 0 };      // which way each downloaded car faces
+const GLB_YAW = { police: Math.PI / 2, priora: Math.PI / 2, vaz: 0, revuelto: 0 };      // which way each downloaded car faces
 const PAINTS = [0x15171c, 0x6b1414, 0x1d3557, 0x8a8f98, 0xd8d8d2, 0x23402b, 0x5a4632];
 const CARS = {
   sedan: [{ glb: 'priora', len: 4.5, yaw: GLB_YAW.priora, paint: true }, { glb: 'priora', len: 4.5, yaw: GLB_YAW.priora, paint: true }, { glb: 'vaz', len: 4.3, yaw: GLB_YAW.vaz },
@@ -1248,6 +1250,7 @@ const CARS = {
   truck: [['Car4', ['car4.png', 'car4_grey.png', 'car4_lightgrey.png', 'car4_lightorange.png']], ['Car8', ['Car8.png', 'Car8_grey.png', 'Car8_mail.png', 'Car8_purple.png']]],
   police: [{ glb: 'police', len: 4.9, yaw: GLB_YAW.police }],
   swat: [['Car8', ['Car8_grey.png']]],
+  sport: [{ glb: 'revuelto', len: 4.95, yaw: GLB_YAW.revuelto, sport: true }],      // the hidden one in the goods yard
 };
 function makeCar(x, z, h, type, occupied) {
   const spec = pick(CARS[type] || CARS.sedan), g = new THREE.Group(), body = new THREE.Group();
@@ -1282,7 +1285,7 @@ function makeCar(x, z, h, type, occupied) {
     g.add(w);
     wheels.push(w);
   }
-  for (const sx of [-1, 1]) {           // head and tail lamps
+  if (!spec.sport) for (const sx of [-1, 1]) {           // head and tail lamps (the sports car has its own)
     box(body, 0.34, 0.14, 0.06, glow(0xfff2c0), sx * (hw - 0.22), 0.62, bb.max.z + 0.01);
     box(body, 0.3, 0.12, 0.06, glow(0xff3030), sx * (hw - 0.2), 0.68, bb.min.z - 0.01);
   }
@@ -1292,7 +1295,11 @@ function makeCar(x, z, h, type, occupied) {
   scene.add(g);
   const truck = type === 'truck';
   const car = { mesh: g, body, door, doorA: 0, wheels, S, x, z, h, vx: 0, vz: 0, home: { x, z, h }, occupied, driver: null, stolen: false,
-    max: truck ? 25 : 31, accel: truck ? 13 : 17 };
+    max: spec.sport ? 43 : truck ? 25 : 31, accel: spec.sport ? 27 : truck ? 13 : 17 };
+  if (spec.sport) {                    // turbo: a tank that empties in a few seconds and refills by itself; two flames at the back while it burns
+    car.sport = true; car.lift = 0.235; car.turbo = 1; car.boost = false; car.flames = [];
+    for (const sx of [-0.28, 0.28]) { const f = box(body, 0.16, 0.12, 0.7, glow(0x6ab8ff), sx, 0.42, bb.min.z - 0.3); f.visible = false; car.flames.push(f); }
+  }
   cars.push(car);
   return car;
 }
@@ -1387,7 +1394,7 @@ scene.add(snow);
 const START_Z = blockPos(2) + 16.2, START_H = 0;      // in the park, facing the road, with the sleigh behind him
 const player = { x: 0, z: START_Z, h: START_H, car: null, walk: 0, anim: null };
 const game = { mode: 'title', time: START_TIME, score: 0, target: null, shake: 0, camH: START_H, camX: 0, camZ: START_Z, clock: 0 };
-const keys = { up: false, down: false, left: false, right: false, fire: false };
+const keys = { up: false, down: false, left: false, right: false, fire: false, turbo: false };
 const mouse = { ndc: new THREE.Vector2(), used: false };
 let touchedAt = -1e9;
 addEventListener('touchstart', () => { touchedAt = performance.now(); }, { passive: true });
@@ -1466,6 +1473,7 @@ function reset() {
   game.blast = null; game.crime = 0; game.kills = 0;
   spawnPeds();
   for (const c of cars) {
+    if (c.sport) { c.turbo = 1; c.boost = false; }
     Object.assign(c, c.home, { vx: 0, vz: 0, stolen: false, doorA: 0 });
     if (c.driver) scene.remove(c.driver);
     c.driver = c.occupied ? makeFigure(pick([0x3b5f8a, 0x6a4a7a, 0x4a6a4a, 0x8a5a3a, 0x555c6a]), false) : null;
@@ -2150,15 +2158,23 @@ function resolve(o, r) {
   return n;
 }
 
+const isRoad = (x, z) => [x, z].some((v) => { for (let k = 0; k <= N; k++) if (Math.abs(v - roadC(k)) < ROAD / 2) return true; return false; });
+function turboTick(c, dt, want) {
+  if (want && !c.boost && c.turbo > 0.25) { c.boost = true; play('rocket', 0.35); game.shake = Math.max(game.shake, 0.25); }
+  if (c.boost && (!want || c.turbo <= 0)) c.boost = false;
+  c.turbo = clamp(c.turbo + (c.boost ? -dt / 3.2 : dt / 8), 0, 1);
+  for (const f of c.flames) { f.visible = c.boost; f.scale.z = 0.7 + Math.random() * 0.7; }
+}
 const CAR_R = 1.9;
 const CAR_W = 1.1;          // half the width of a car, with a little clearance
 function updateCar(c, dt, thr, steer) {
   const fx = Math.sin(c.h), fz = Math.cos(c.h), lx = Math.cos(c.h), lz = -Math.sin(c.h);
   let vf = c.vx * fx + c.vz * fz, vl = c.vx * lx + c.vz * lz;
-  if (thr > 0) vf += c.accel * thr * dt;
+  const top = c.boost ? c.max * 1.42 : c.max;
+  if (thr > 0) { if (vf < top) vf = Math.min(top, vf + c.accel * (c.boost ? 2.1 : 1) * thr * dt); }
   else if (thr < 0) vf -= (vf > 0.5 ? 30 : 11) * dt;
   else vf *= Math.exp(-0.9 * dt);
-  vf = clamp(vf, -9, c.max);
+  vf = vf > top ? Math.max(top, vf - 14 * dt) : Math.max(vf, -9);      // above the limit (the turbo just cut out) it eases back instead of snapping
   vl *= Math.exp(-3.2 * dt);                  // snow: the tail slides out a bit
   c.h += steer * 2.1 * dt * clamp(vf / 7, -1, 1);
   c.vx = fx * vf + lx * vl; c.vz = fz * vf + lz * vl;
@@ -2185,7 +2201,8 @@ function updateCar(c, dt, thr, steer) {
   if (!c.holdDoor && (!player.anim || player.anim.car !== c)) c.doorA = Math.max(0, c.doorA - dt * 4);
   c.door.rotation.y = c.doorA;
   c.body.rotation.z = clamp(vl * 0.03, -0.25, 0.25);
-  c.mesh.position.set(c.x, 0, c.z);
+  if (c.sport) c.lift += ((isRoad(c.x, c.z) ? 0.07 : 0.235) - c.lift) * Math.min(1, dt * 12);      // so low that the kerb-high yards and pavements would swallow its wheels
+  c.mesh.position.set(c.x, c.lift || 0, c.z);
   c.mesh.rotation.y = c.h;
   for (const w of c.wheels) {
     w.rotation.x += (vf * dt) / (0.46 * CAR_S);
@@ -2321,6 +2338,7 @@ function updateSteal(dt) {
     c.doorA = 0;
     player.anim = null;
     player.car = c;
+    if (c.sport && once('sportHint')) toast(document.body.classList.contains('mobile') ? 'ターボボタンで加速' : 'SHIFT でターボ', 'good');
     game.stolen++; game.crime++;
     if (c.police) { c.police = false; c.ai = null; c.stolen = true; toast('パトカーを奪った', 'good'); }
     if (!c.stolen) { c.stolen = true; if (!c.occupied) { const left = SHOUTS_OWNER.filter((l) => !usedLines.has(l[0])); if (left.length) speak([...pick(left), 'm'], true, 0.8); } }
@@ -2527,7 +2545,7 @@ function delivered(h) {
 }
 
 // ---------- input ----------
-const KEYMAP = { KeyW: 'up', ArrowUp: 'up', KeyS: 'down', ArrowDown: 'down', KeyA: 'left', ArrowLeft: 'left', KeyD: 'right', ArrowRight: 'right', KeyF: 'fire' };
+const KEYMAP = { KeyW: 'up', ArrowUp: 'up', KeyS: 'down', ArrowDown: 'down', KeyA: 'left', ArrowLeft: 'left', KeyD: 'right', ArrowRight: 'right', KeyF: 'fire', ShiftLeft: 'turbo', ShiftRight: 'turbo' };
 addEventListener('keydown', (e) => {
   if (KEYMAP[e.code]) { keys[KEYMAP[e.code]] = true; e.preventDefault(); }
   else if (e.code === 'KeyE' && !e.repeat) use();
@@ -3238,6 +3256,9 @@ function updateDamage(dt) {
     $('hplabel').textContent = pc.fuse > 0 ? '炎上 — 爆発まで ' + Math.ceil(pc.fuse) : '';
     hp.classList.toggle('low', d >= MAX_DAMAGE * 0.65);
   }
+  const tb = $('turbo'), sp = pc && pc.sport;
+  tb.style.display = sp ? 'block' : 'none'; document.body.classList.toggle('sportcar', !!sp);
+  if (sp) { $('turbobar').style.width = 100 * pc.turbo + '%'; tb.classList.toggle('on', pc.boost); }
 }
 
 // ---------- weapons ----------
@@ -3868,6 +3889,7 @@ function update(dt) {
   for (const c of cars) if (c.route0) { if (c.driver && !c.wreck && c !== player.car && game.mode !== 'title') trafficAI(c, dt); else c.ai = null; }
   for (const c of cars) {
     const me = c === player.car;
+    if (c.sport) turboTick(c, dt, me && thr > 0 && keys.turbo);
     updateCar(c, dt, me ? thr : c.ai ? c.ai.thr : 0, me ? steer : c.ai ? c.ai.steer : 0);
   }
   carsCollide();

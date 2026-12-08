@@ -33,3 +33,5 @@ sleigh.glb    "Santa Claus's Sleigh" by unleasharun — CC-BY-4.0
               https://sketchfab.com/3d-models/00dfee50afad4153880d3a04d9a040aa   (textures shrunk, mesh simplified)
 elk.glb       "Realistic Animated Elk 3D Model" by WildMesh_3D — CC-BY-4.0
               https://sketchfab.com/3d-models/787834f9caa2474d9f1814b807c072d7   (textures shrunk, three idle animations kept)
+revuelto.glb  "Lamborghini Revuelto" by Anatolian Studios — CC-BY-4.0
+              https://sketchfab.com/3d-models/lamborghini-revuelto-099b60042519463ead19ce054d479724   (interior removed, parts merged, mesh simplified, textures shrunk)
