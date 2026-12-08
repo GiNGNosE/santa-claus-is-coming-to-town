@@ -1512,7 +1512,7 @@ const SHOUTS_OWNER = [['o1', 'こらー！わしの車！'], ['o2', '泥棒ー�
 let ac = null, engGain = null, engSrc = null, eng12Src = null, engA = null, eng12 = null, sirenGain = null, heliGain = null, radio = null, radioGain = null;
 const SND = {};
 const VOICES = true;       // spoken lines (Japanese, generated with ElevenLabs); set to false for text only
-const BUILD = 61;            // bump when a sound file changes, so browsers do not play a stale copy
+const BUILD = 62;            // bump when a sound file changes, so browsers do not play a stale copy
 const SOUND_FILES = ['amb_town', 'amb_crowd', 'amb_birds', 'car_pass', 'door_open', 'door_close', 'engine', 'engine_v12', 'start', 'thump', 'horn', 'shot_pistol', 'shot_smg', 'shot_shotgun', 'shot_ak', 'rocket', 'crash', 'bodyhit', 'pickup', 'medkit', 'boom1', 'boom2', 'cannon', 'siren', 'heli', 'tick', 'rooster', 'sting', 'shutter', 'voice/n_ph', 'voice/cheese_a', 'voice/cheese_t', 'voice/cheese_g', 'voice/cheese_x', 'voice/cheese_y', 'voice/cheese_z', 'voice/pm13x', 'voice/pm13y', 'voice/pm13z', ...[1, 2, 3, 4, 5, 6, 7, 8].map((i) => 'voice/n_k' + i), 'voice/n_s21', 'voice/n_s22', 'voice/n_s23', 'voice/n_s24', ...[1, 2, 3, 4, 5, 6].map((i) => 'voice/n_q' + i), ...[1, 2, 3, 4, 5].map((i) => 'voice/n_r' + i), ...[1, 2, 3, 4, 5, 6, 7, 8].map((i) => 'voice/n_c' + i), ...Array.from({ length: 10 }, (_, i) => 'voice/mn' + (i + 1)), ...[1, 2, 3, 4, 5, 6, 7, 8].flatMap((i) => ['voice/m' + i, 'voice/n_p' + i]),
   ...[1, 2, 3, 4, 5, 6].flatMap((i) => ['voice/v' + i + 'a', 'voice/v' + i + 'b']),
   ...Array.from({ length: 16 }, (_, i) => ['k', 'j', 'b'].map((v) => 'voice/t' + (i + 1) + v)).flat(), 'voice/p1', 'voice/p2', 'voice/p3', 'voice/p4', 'voice/p5', 'voice/p6', 'voice/p7', 'voice/p8', ...Array.from({ length: 9 }, (_, i) => 'voice/n_g' + (i + 1)), ...Array.from({ length: 20 }, (_, i) => 'voice/n_s' + (i + 1)),
@@ -1574,6 +1574,7 @@ function screamTake(src) { screams.add(src); src.onended = () => screams.delete(
 function vox(name, vol = 1, rate = 1, muffled = false, ch = null, cry = false) {      // returns how long it lasts, 0 if it cannot be played; on a channel it replaces whatever that speaker was saying
   const e = VOX.idx && VOX.bin && VOX.idx[name];
   if (!e || !ac || !VOICES || vol <= 0.02) return 0;
+  if (ch === santaCh && santaTalking()) return 0;      // Santa finishes what he is saying before anything else of his starts
   if (cry && lineOn()) return 0;
   let tok = 0, tokL = 0;
   if (ch) { hush(ch); tok = ch.gen; ch.until = ac.currentTime + e[2] / rate + 0.12; }
@@ -1785,12 +1786,12 @@ function santaLine(kind, chance = 1, force = false) {
     if (force > 1) setTimeout(() => santaLine(kind, chance, force - 1), 400);
     return false;
   }
-  if (!force && (game.clock < santaQuiet || game.home || voiceBusy() || santaTalking() || Math.random() > chance)) return false;
+  if (!force && (game.clock < santaQuiet || game.home || voiceBusy() || santaTalking() || Math.random() > chance * 1.5)) return false;
   const pool = SANTA2[kind], ix = draw1('s2_' + kind, pool.length);
   if (!ix) return false;
   const [f, text] = pool[ix - 1], len = vox(f, 1.4, SANTA_RATE, false, santaCh);
   if (!len) return false;
-  santaQuiet = game.clock + rand(24, 36); gruntQuiet = game.clock + 2;
+  santaQuiet = game.clock + rand(9, 15); gruntQuiet = game.clock + 2;
   voiceUntil = ac.currentTime + len + 0.3;
   toast('「' + text.replace(/。$/, '') + '」', 'say');
   return true;
@@ -1804,7 +1805,7 @@ function heave() {                   // climbing: once in a while a word of effo
 }
 function santaSound(file, vol) {      // cuts off whatever he was saying: callers that should wait check santaTalking() first
   const buf = SND['voice/' + file];
-  if (!VOICES || !ac || !buf) return 0;
+  if (!VOICES || !ac || !buf || santaTalking()) return 0;
   const src = ac.createBufferSource(), g = ac.createGain();
   src.buffer = buf; src.playbackRate.value = SANTA_RATE; g.gain.value = vol;
   src.connect(g).connect(mix.voice); src.start();
@@ -1819,19 +1820,19 @@ function grunt(n) {                 // 1-6 pain, 7-8 effort, 9 dying
 // chance is how often the moment produces a line at all; after one, he keeps quiet for a good while
 function santaSays(kind, chance) {
   if (SANTA2[kind] && Math.random() < 0.65 && santaLine(kind, chance * CHATTY)) return;
-  if (game.mode !== 'play' || game.clock < santaQuiet || game.home || voiceBusy() || santaTalking() || Math.random() > chance * CHATTY) return;
+  if (game.mode !== 'play' || game.clock < santaQuiet || game.home || voiceBusy() || santaTalking() || Math.random() > chance * CHATTY * 1.5) return;
   const pool = SANTA[kind], ix = draw1('santa_' + kind, pool.length);
   if (!ix) return;                        // he has already said everything he has to say about this
   const [n, text] = pool[ix - 1];
   if (!once('santa:' + n)) return;        // the same line can sit in two lists (pole and wall): still only once a night
-  santaQuiet = game.clock + rand(30, 44);
+  santaQuiet = game.clock + rand(11, 17);
   gruntQuiet = game.clock + 2.5;
   const len = santaSound(typeof n === 'string' ? 'n_' + n : 'n_s' + n, 1.35);
   if (len) voiceUntil = ac.currentTime + len + 0.3;
   toast('「' + text + '」', 'say');
 }
 function santaMust(n, text) {         // said whatever else is going on
-  santaQuiet = game.clock + rand(20, 28); gruntQuiet = game.clock + 2.5;
+  santaQuiet = game.clock + rand(8, 12); gruntQuiet = game.clock + 2.5;
   const len = santaSound('n_s' + n, 1.5);
   if (len) voiceUntil = ac.currentTime + len + 0.3;
   toast('「' + text + '」', 'say');
@@ -1888,8 +1889,8 @@ function megaphone() {
 const CONVO = [[1, 'f', 'a', '今年もサンタ、来るかな', 'm', 'x', 'さあな。うち、煙突ないし'], [2, 'm', 'y', '雪、積もりそうだな', 'f', 't', 'あとで雪かき、お願いね'], [3, 'f', 't', 'ケーキ、買い忘れた！', 'm', 'x', 'この時間じゃ、もう無理だろ'],
   [4, 'm', 'x', 'さっき、パトカー多くなかったか？', 'f', 'a', '物騒ね、クリスマスなのに'], [5, 'f', 'a', 'プレゼント、もう隠した？', 'm', 'y', '車のトランクに入れてある']];
 const CONVO2 = [[7, "f", "a", "ツリーの飾り、今年も派手ね", "m", "y", "電気代が心配になるな"], [8, "m", "x", "ガソリン、また値上がりしたぞ", "f", "t", "歩けばいいじゃない"], [10, "m", "y", "雪だるま、誰が作ったんだ？", "f", "a", "学校の子たちじゃない？"], [11, "f", "t", "屋台のホットワイン、飲んだ？", "m", "x", "3杯目だ"], [12, "m", "z", "給水塔、また落書きされてたぞ", "f", "g", "元気な子がいるのね"], [13, "f", "a", "サンタって、煙突ない家はどうするの？", "m", "z", "窓じゃないか。知らんけど"], [14, "m", "x", "教会の鐘、鳴らないな", "f", "g", "寒くて凍ってるのよ"], [15, "f", "t", "手袋、片方なくした", "m", "y", "雪が解けたら出てくるさ"], [16, "m", "y", "駐車場、いつも満車だな", "f", "t", "みんな買い物よ、プレゼントの"], [17, "f", "g", "ドーナツ屋、行列だったわ", "m", "x", "並ぶ価値はあるぞ、あそこは"], [18, "m", "z", "寒いな。帰って寝たい", "f", "a", "まだ用事が残ってるでしょ"], [19, "f", "a", "さっき、空に何か光らなかった？", "m", "x", "飛行機だろ。たぶんな"], [20, "m", "y", "子供がまだ起きてるんだ", "f", "g", "そりゃ楽しみで眠れないわよ"]];
-const PED_F2 = ["その白いの、マスク？", "サンタって走るんだ", "握手してください", "ソリ、あそこで壊れてたわよ", "子供が見たら泣くわよ、それ", "ヒゲ、本物？", "今年は遅かったのね", "え、こっち来る", "あれ、不法侵入するって話題のTikTokで有名なサンタじゃない？", "え？ちょっと待って？今サンタが走ってんだけど、動画撮りたいんだけど"];
-const PED_M2 = ["おう、派手にやってるな", "マスクの下、見せてくれよ", "ソリ、公園に落ちてたぞ", "サンタ、腹減ってないか？", "その袋、重そうだな", "いい体してんな、じいさん", "配達、間に合うのか？", "こっち見んなよ", "何でこいつコスプレしてんの？"];
+const PED_F2 = ["その白いの、マスク？", "サンタって走るんだ", "握手してください", "ソリ、あそこで壊れてたわよ", "子供が見たら泣くわよ、それ", "ヒゲ、本物？", "今年は遅かったのね", "え、こっち来る", "あれ、不法侵入するって話題のTikTokで有名なサンタじゃない？", "え？ちょっと待って？今サンタが走ってんだけど、動画撮りたいんだけど", "ちょっと待って？サンタ爆走してんだけどw"];
+const PED_M2 = ["おう、派手にやってるな", "マスクの下、見せてくれよ", "ソリ、公園に落ちてたぞ", "サンタ、腹減ってないか？", "その袋、重そうだな", "いい体してんな、じいさん", "配達、間に合うのか？", "こっち見んなよ", "何でこいつコスプレしてんの？", "じじぃなのによくあんなに走れるよな"];
 const MUTTER_F = ["もしもし？今、帰るとこ", "寒っ…", "ケーキ、予約しといてよかった", "あ、雪", "プレゼント、どこに隠そう", "靴、濡れちゃった", "はあ、やっと終わった", "コーヒー飲みたい", "あのツリー、きれい", "早く帰ろ", "電話、出ないなあ", "手が冷たい"];
 const MUTTER_M = ["もしもし？ああ、今向かってる", "さっむ…", "チキン、買い忘れた", "おっと、道が滑るな", "財布、どこやったかな", "腹減ったな", "バス、まだ来ないのか", "ああ、肩が凝る", "いい匂いがするな", "早く風呂に入りたい", "雪かき、面倒だな", "子供、喜ぶかな"];
 const MORNING = [["mo1", "見て見て、外でサンタさんが歩いてるよ！", "k"], ["mo2", "サンタさーん！ありがとー！", "k"], ["mo3", "ママ、サンタさんまだいる！", "k"], ["mo4", "プレゼント、あったよー！", "k"], ["mo5", "サンタさん、朝ごはん食べてく？", "k"], ["mo6", "トナカイさんにもよろしくねー！", "k"], ["mo7", "あら、本当にいたのね", "f"], ["mo8", "こら、窓から乗り出さないの", "f"], ["mo9", "おい、あれ、ニュースに出てた…", "m"], ["mo10", "うちの車、どこ行った？", "m"], ["mo11", "屋根の雪、足跡だらけだぞ", "m"], ["mo12", "ありがとうね、サンタさん", "f"]];
