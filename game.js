@@ -3448,7 +3448,7 @@ const unscramble = (s) => s.replace(/[A-Z]/g, (c) => String.fromCharCode((c.char
 const CHEATS = [['OHYY', 'レヴエルトを元の場所に戻す', cheatLambo, 1524736549, 4], ['OBBZ', '戦車を出す', cheatTank, 859642289, 4], ['UBUBUB', 'ヘリコプターを出す', cheatHeli, 1675901981, 6]];
 let cheatBuf = '', escAt = 0;
 function cheatKey(ch) {
-  cheatBuf = (cheatBuf + ch).slice(-12);
+  cheatBuf = (cheatBuf + ch).slice(-16);
   const seen = {};
   for (const c of CHEATS.concat(SECRET)) {
     if (cheatBuf.length < c[4]) continue;
@@ -3477,7 +3477,7 @@ function cheatSleigh() {
   return true;
 }
 const SLEIGH_FACE = -Math.PI / 2, SLEIGH_SEAT = 0.45;                // which way the sleigh model points
-const SECRET = [['', 'ソリで空を飛ぶ', cheatSleigh, 2803714145, 4]];      // not on the board in the church: the code on its back wall leads here
+const SECRET = [['', 'ソリで空を飛ぶ', cheatSleigh, 1871022201, 11]];      // not on the board in the church: the code on its back wall leads here
 function runCheat(c) {
   if (game.mode !== 'play' || !hasKey || !c[2]()) return;      // the codes mean nothing to anybody who has not been inside the church
   play('pickup', 0.9); game.shake = Math.max(game.shake, 0.2);
