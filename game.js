@@ -1882,8 +1882,7 @@ function adSeen() {
     if (p.distanceTo(camera.position) > 46) continue;
     adV.copy(p).project(camera);
     if (Math.abs(adV.x) > 0.7 || Math.abs(adV.y) > 0.85 || adV.z > 1) continue;
-    if (once('adRoll') && Math.random() > 0.45) { usedLines.add('ad'); return; }      // some nights he does not give it a second look
-    if (santaLine('ad', 1)) usedLines.add('ad');
+    if (santaLine('ad', 1, true)) usedLines.add('ad');      // the one line he says every night: it waits for the floor if somebody is talking
     return;
   }
 }

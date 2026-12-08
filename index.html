@@ -17,11 +17,11 @@
 <meta property="og:title" content="Santa Claus is Coming to Town">
 <meta property="og:description" content="夜明けまでにプレゼントを配りきれ。ブラウザですぐ遊べるクリスマスのオープンワールド風ゲーム。">
 <meta property="og:url" content="https://gingnose.github.io/santa-claus-is-coming-to-town/">
-<meta property="og:image" content="https://gingnose.github.io/santa-claus-is-coming-to-town/og.jpg?v=3">
+<meta property="og:image" content="https://gingnose.github.io/santa-claus-is-coming-to-town/og.jpg?v=4">
 <meta property="og:image:width" content="1200">
 <meta property="og:image:height" content="675">
 <meta name="twitter:card" content="summary_large_image">
-<meta name="twitter:image" content="https://gingnose.github.io/santa-claus-is-coming-to-town/og.jpg?v=3">
+<meta name="twitter:image" content="https://gingnose.github.io/santa-claus-is-coming-to-town/og.jpg?v=4">
 <style>
   :root {
     --ink: #f3eee4;                 /* warm off-white for all text */
@@ -171,6 +171,9 @@
   .logo .l2 { margin: .12em 0 .1em .06em; padding: .16em .5em .12em; font-size: .3em; line-height: 1; letter-spacing: .12em;
     background: var(--gold); color: #08080c; -webkit-text-stroke: 0; text-shadow: none; box-shadow: .22em .22em 0 #08080c; }
   .logo .l3 { font-size: 1.62em; margin-left: -.02em; }
+  /* the warning from the song, as a red sticker slapped on under the last word */
+  .logo .l4 { margin: .3em 0 0 5.4em; padding: .2em .55em .14em; font-size: .27em; line-height: 1; letter-spacing: .1em; transform: rotate(3deg);
+    background: var(--red); color: #fff; -webkit-text-stroke: 0; text-shadow: none; box-shadow: .22em .22em 0 #08080c; }
   /* controls: gold key caps and heavy slanted labels, matching the title lettering and the start button */
   /* controls: gold key caps and heavy slanted labels, matching the title lettering and the start button */
   /* controls: gold key caps and heavy slanted labels, matching the title lettering and the start button */
@@ -1318,10 +1321,10 @@
   <rect width="1600" height="900" filter="url(#grain)" opacity=".9"/>
   <rect width="1600" height="900" fill="url(#vig)"/>
   </svg>
-  <img class="photo" src="./title-photo.jpg?v=4" alt="">
+  <img class="photo" src="./title-photo.jpg?v=5" alt="">
   <div class="shade"></div>
   <div class="card">
-    <h1 class="logo"><span class="l1">Santa Claus</span><span class="l2">is coming to</span><span class="l3">Town</span></h1>
+    <h1 class="logo"><span class="l1">Santa Claus</span><span class="l2">is coming to</span><span class="l3">Town</span><span class="l4">You better watch out!</span></h1>
     <dl class="keys">
       <dt><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd></dt><dd>移動・運転</dd>
       <dt><kbd>E</kbd></dt><dd>車を奪う・降りる</dd>
@@ -1402,7 +1405,7 @@
 <g class="pop" style="--d:0.45s"><rect x="936" y="46" width="162" height="46" fill="#ffd45e" stroke="#0b0b14" stroke-width="4"/><text x="951" y="78" class="ct" font-size="24" textLength="132" lengthAdjust="spacing">そのとき——</text></g></g>
 <g class="pn" data-n="3"><g clip-path="url(#cpC)">
 <image href="./assets/comic/p3.jpg?v=3" x="30" y="450" width="740" height="420" preserveAspectRatio="xMidYMid slice"/></g><polygon points="30,450 770,450 750,870 30,870" fill="none" stroke="#0b0b14" stroke-width="8"/>
-<g class="pop" style="--d:0.45s"><rect x="244" y="466" width="496" height="46" fill="#ffd45e" stroke="#0b0b14" stroke-width="4"/><text x="259" y="496" class="ct" font-size="20" textLength="466" lengthAdjust="spacing">ソリは大破。夜明けは、もうそこまで来ている。</text></g>
+<g class="pop" style="--d:0.45s"><rect x="303" y="466" width="437" height="46" fill="#ffd45e" stroke="#0b0b14" stroke-width="4"/><text x="318" y="498" class="ct" font-size="24" textLength="407" lengthAdjust="spacing">サンタのソリは大破してしまった。</text></g>
 <g class="pop" style="--d:1.1s"><path d="M318 590 L272 612 L350 597Z" fill="#fff" stroke="#0b0b14" stroke-width="4" stroke-linejoin="round"/><ellipse cx="392" cy="566" rx="118" ry="40" fill="#fff" stroke="#0b0b14" stroke-width="4"/><path d="M318 590 L272 612 L350 597Z" fill="#fff"/><text x="392" y="560" text-anchor="middle" class="bt" font-size="22">このままだと</text><text x="392" y="588" text-anchor="middle" class="bt" font-size="22">間に合わないぞ…</text></g></g>
 <g class="pn" data-n="4"><g clip-path="url(#cpD)">
 <image href="./assets/comic/p4.jpg?v=2" x="770" y="450" width="800" height="420" preserveAspectRatio="xMidYMid slice"/></g><polygon points="790,450 1570,450 1570,870 770,870" fill="none" stroke="#0b0b14" stroke-width="8"/>
@@ -1448,6 +1451,6 @@
 <div id="viewer"><img id="viewImg" alt="photo with Santa"><a id="viewSave" class="save" download="santa-photo.jpg">DOWNLOAD</a></div>
 
 <script type="importmap">{ "imports": { "three": "./vendor/three.module.js" } }</script>
-<script type="module" src="./game.js?v=102"></script>
+<script type="module" src="./game.js?v=103"></script>
 </body>
 </html>
