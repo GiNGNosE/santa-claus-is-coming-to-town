@@ -1506,11 +1506,11 @@ const SHOUTS_OWNER = [['o1', 'こらー！わしの車！'], ['o2', '泥棒ー�
 
 // ---------- audio (synthesised, starts on first click) ----------
 // ---------- audio: recorded samples and a car radio (sources in assets/audio/SOURCES.txt), started on the first click ----------
-let ac = null, engGain = null, engSrc = null, sirenGain = null, heliGain = null, radio = null, radioGain = null;
+let ac = null, engGain = null, engSrc = null, eng12Src = null, engA = null, eng12 = null, sirenGain = null, heliGain = null, radio = null, radioGain = null;
 const SND = {};
 const VOICES = true;       // spoken lines (Japanese, generated with ElevenLabs); set to false for text only
 const BUILD = 57;            // bump when a sound file changes, so browsers do not play a stale copy
-const SOUND_FILES = ['amb_town', 'amb_crowd', 'amb_birds', 'car_pass', 'door_open', 'door_close', 'engine', 'start', 'thump', 'horn', 'shot_pistol', 'shot_smg', 'shot_shotgun', 'shot_ak', 'rocket', 'crash', 'bodyhit', 'pickup', 'medkit', 'boom1', 'boom2', 'cannon', 'siren', 'heli', 'tick', 'rooster', 'sting', 'shutter', 'voice/n_ph', 'voice/cheese_a', 'voice/cheese_t', 'voice/cheese_g', 'voice/cheese_x', 'voice/cheese_y', 'voice/cheese_z', 'voice/pm13x', 'voice/pm13y', 'voice/pm13z', ...[1, 2, 3, 4, 5, 6, 7, 8].map((i) => 'voice/n_k' + i), 'voice/n_s21', 'voice/n_s22', 'voice/n_s23', 'voice/n_s24', ...[1, 2, 3, 4, 5, 6].map((i) => 'voice/n_q' + i), ...[1, 2, 3, 4, 5].map((i) => 'voice/n_r' + i), ...[1, 2, 3, 4, 5, 6, 7, 8].map((i) => 'voice/n_c' + i), ...Array.from({ length: 10 }, (_, i) => 'voice/mn' + (i + 1)),
+const SOUND_FILES = ['amb_town', 'amb_crowd', 'amb_birds', 'car_pass', 'door_open', 'door_close', 'engine', 'engine_v12', 'start', 'thump', 'horn', 'shot_pistol', 'shot_smg', 'shot_shotgun', 'shot_ak', 'rocket', 'crash', 'bodyhit', 'pickup', 'medkit', 'boom1', 'boom2', 'cannon', 'siren', 'heli', 'tick', 'rooster', 'sting', 'shutter', 'voice/n_ph', 'voice/cheese_a', 'voice/cheese_t', 'voice/cheese_g', 'voice/cheese_x', 'voice/cheese_y', 'voice/cheese_z', 'voice/pm13x', 'voice/pm13y', 'voice/pm13z', ...[1, 2, 3, 4, 5, 6, 7, 8].map((i) => 'voice/n_k' + i), 'voice/n_s21', 'voice/n_s22', 'voice/n_s23', 'voice/n_s24', ...[1, 2, 3, 4, 5, 6].map((i) => 'voice/n_q' + i), ...[1, 2, 3, 4, 5].map((i) => 'voice/n_r' + i), ...[1, 2, 3, 4, 5, 6, 7, 8].map((i) => 'voice/n_c' + i), ...Array.from({ length: 10 }, (_, i) => 'voice/mn' + (i + 1)),
   ...[1, 2, 3, 4, 5, 6].flatMap((i) => ['voice/v' + i + 'a', 'voice/v' + i + 'b']),
   ...Array.from({ length: 16 }, (_, i) => ['k', 'j', 'b'].map((v) => 'voice/t' + (i + 1) + v)).flat(), 'voice/p1', 'voice/p2', 'voice/p3', 'voice/p4', 'voice/p5', 'voice/p6', 'voice/p7', 'voice/p8', ...Array.from({ length: 9 }, (_, i) => 'voice/n_g' + (i + 1)), ...Array.from({ length: 20 }, (_, i) => 'voice/n_s' + (i + 1)),
   ...Array.from({ length: 12 }, (_, i) => ['a', 't', 'g'].map((v) => 'voice/pf' + (i + 1) + v).concat(['x', 'y', 'z'].map((v) => 'voice/pm' + (i + 1) + v))).flat(),
@@ -1615,8 +1615,13 @@ function initAudio() {
     Promise.all(SOUND_FILES.filter((n) => VOICES || !n.startsWith('voice/')).map((n) => fetch('./assets/audio/' + n + '.mp3?v=' + BUILD).then((r) => r.arrayBuffer()).then((b) => ac.decodeAudioData(b)).then((buf) => { SND[n] = buf; }))).then(() => {
       for (const [n, g] of [['engine', engGain], ['siren', sirenGain], ['heli', heliGain]]) {      // the three sounds that run continuously
         const src = ac.createBufferSource();
-        src.buffer = SND[n]; src.loop = true; src.connect(g); src.start();
-        if (n === 'engine') engSrc = src;
+        src.buffer = SND[n]; src.loop = true;
+        if (n === 'engine') {             // two engines on one fader: the ordinary one, and a V12 for the sports car
+          engSrc = src; engA = ac.createGain(); src.connect(engA).connect(g);
+          eng12Src = ac.createBufferSource(); eng12Src.buffer = SND.engine_v12; eng12Src.loop = true;
+          eng12 = ac.createGain(); eng12.gain.value = 0; eng12Src.connect(eng12).connect(g); eng12Src.start();
+        } else src.connect(g);
+        src.start();
       }
       initAmbient();
     });
@@ -4088,6 +4093,7 @@ function update(dt) {
     const on = playing && player.car;
     engGain.gain.value += ((on ? 0.5 : 0) - engGain.gain.value) * Math.min(1, dt * 8);
     if (engSrc) engSrc.playbackRate.value = 0.75 + speed / 26;          // revs follow the speed
+    if (eng12) { const v12 = !!(player.car && player.car.sport); engA.gain.value = v12 ? 0 : 1; eng12.gain.value = v12 ? 1.25 : 0; eng12Src.playbackRate.value = 0.8 + speed / 30; }
     const tune = playing && !!player.car;                               // radio on while Santa is in a car
     if (tune && radio.paused) { if (!radio.src) radio.src = './assets/audio/' + RADIO[radioIx] + '.mp3'; radio.play().catch(() => {}); showRadio(); }
     else if (!tune && !radio.paused && radioGain.gain.value < 0.02) { radio.pause(); $('radio').classList.remove('on'); }
