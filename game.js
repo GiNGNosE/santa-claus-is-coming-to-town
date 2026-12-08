@@ -1416,7 +1416,7 @@ function reset() {
   Object.assign(game, { hp: 100, hitT: 0, hurtA: 0, death: null, visible: false, calmT: 0, seen: { x: 0, z: 0 } });
   if (game.home && game.home.out) scene.remove(game.home.out.fig);
   game.home = null;
-  for (const hh of houses) { hh.alerted = false; hh.quiet = 0; }
+  for (const hh of houses) { hh.alerted = false; hh.quiet = 0; hh.asked = false; }
   for (const st of stains) scene.remove(st.m);
   stains.length = 0;
   for (const f of fires) if (f.junk) scene.remove(f.junk);
@@ -1800,6 +1800,18 @@ function mutter() {
   if (!len) return;
   q.said = game.clock + 14; mutterNext = game.clock + rand(7, 12); nextChat = game.clock + 3; voiceUntil = ac.currentTime + len + 0.3;
   toast('「' + list[n - 1] + '」', 'say');
+}
+// once a night, as he comes up to a house still waiting for its present: a child inside, in tears
+function waitingKid() {
+  const h = game.target;
+  if (game.free || game.mode !== 'play' || !h || !h.home || h.asked || usedLines.has('kidcry') || voiceBusy() || game.home) return;
+  if (Math.hypot(h.x - player.x, h.z - player.z) > 24) return;
+  h.asked = true;                          // one roll per house
+  if (game.score < 1 || Math.random() > 0.4) return;
+  const len = vox('intro_cry', 1.3, 1.12, true);
+  if (!len) return;
+  usedLines.add('kidcry'); voiceUntil = ac.currentTime + len + 0.3;
+  toast('「まだプレゼント届いてないよ〜」', 'say');
 }
 // the morning after: children at the windows have seen him, and he has a word to himself now and then
 function morningCall() {
@@ -3666,7 +3678,6 @@ function introStep() {
   if (introN === 5) { $('intro').classList.add('end'); return; }
   $('intro').querySelector('.pn[data-n="' + introN + '"]').classList.add('on');
   if (introN === 2) play('crash', 0.5);
-  if (introN === 3) setTimeout(() => { if (introOpen()) vox('intro_cry', 0.85, 1.12, true); }, 2500);      // a child somewhere, still waiting
   introT = setTimeout(introStep, INTRO_GAP[introN] * 1000);
 }
 function introTap() { if (introN >= 5) introDone(); else introStep(); }
@@ -3795,7 +3806,7 @@ function update(dt) {
   updateEnemies(dt, playing, speed);
   updateWeapons(dt, playing);
   updatePeds(dt, playing, speed);
-  megaphone(); convo(); mutter(); morningCall(); updateAmbient(dt);
+  megaphone(); convo(); mutter(); morningCall(); waitingKid(); updateAmbient(dt);
   if (game.photo) updatePhoto(dt);
   updateDamage(dt);
 
