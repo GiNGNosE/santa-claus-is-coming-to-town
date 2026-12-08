@@ -311,8 +311,8 @@
   #wname { font: italic 900 20px/1 var(--disp); letter-spacing: .06em; color: var(--gold); text-shadow: 2px 2px 0 #08080c; text-transform: uppercase; }
   #hud #wammo { font-size: 34px; margin: 0; }
   /* while the models load: LOADING . .. ... */
-  #start:disabled::after { content: '...'; display: inline-block; overflow: hidden; vertical-align: bottom; width: 0; text-align: left; white-space: nowrap; animation: loadDots 1.3s steps(4, end) infinite; }
-  @keyframes loadDots { to { width: 1.6em; } }
+  #start:disabled::after { content: '...'; display: inline-block; overflow: hidden; vertical-align: bottom; width: 1.6em; text-align: left; white-space: nowrap; clip-path: inset(0 100% 0 0); animation: loadDots 1.3s steps(4, end) infinite; }
+  @keyframes loadDots { to { clip-path: inset(0 0 0 0); } }
   /* mission, settings */
   #score i { font-style: inherit; font-size: .5em; opacity: .75; margin-left: .12em; }
   .mission { margin: 14px 0 0 6px; font: 800 16px/1.3 "Hiragino Sans", "Yu Gothic", sans-serif; letter-spacing: .06em; color: #fff; text-shadow: 0 2px 8px rgba(0,0,0,.8); }
@@ -1444,6 +1444,6 @@
 <div id="viewer"><img id="viewImg" alt="photo with Santa"><a id="viewSave" class="save" download="santa-photo.jpg">DOWNLOAD</a></div>
 
 <script type="importmap">{ "imports": { "three": "./vendor/three.module.js" } }</script>
-<script type="module" src="./game.js?v=86"></script>
+<script type="module" src="./game.js?v=87"></script>
 </body>
 </html>
