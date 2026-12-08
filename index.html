@@ -313,6 +313,8 @@
   #turbo.on i { background: #6ab8ff; }
   #touch button[data-k="turbo"] { display: none; }
   body.sportcar #touch button[data-k="turbo"] { display: block; }
+  #touch button[data-a="radio"] { display: none; }
+  body.incar #touch button[data-a="radio"] { display: block; }
   #hp.low .ico { animation: cool .5s steps(1) infinite; }
   #carhp.low .ico { fill: var(--red); }
   #carhp .label { margin-top: 6px; color: #ff3148; }
@@ -381,7 +383,7 @@
     <div id="dist">0 M</div>
   </div>
   <canvas id="map" width="300" height="300"></canvas>
-  <div id="radio"><span>North Pole FM</span><em id="track"></em></div>
+  <div id="radio"><span id="station">North Pole FM</span><em id="track"></em></div>
   <div id="lock"></div>
   <div id="weapon"><img id="wicon" alt=""><div class="wrow"><span id="wname"></span><span id="wammo" class="num"></span></div></div>
   <div id="hint"></div>
@@ -396,6 +398,7 @@
   <button data-a="use" style="right:36px;bottom:128px">乗降</button>
   <button data-a="swap" class="small" style="right:128px;bottom:108px">武器</button>
   <button data-k="turbo" class="small" style="right:206px;bottom:36px">ターボ</button>
+  <button data-a="radio" class="small" style="right:206px;bottom:108px">ラジオ</button>
 </div>
 <div id="rotate"><div><svg viewBox="0 0 64 64" width="72" height="72" fill="none" stroke="#fff" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><rect x="20" y="8" width="24" height="42" rx="4"/><path d="M8 40 A26 26 0 0 0 30 60 M30 60 l-7 -1 M30 60 l-2 -7"/></svg><p>スマホを横向きにしてください</p></div></div>
 
@@ -1461,6 +1464,6 @@
 <div id="viewer"><img id="viewImg" alt="photo with Santa"><a id="viewSave" class="save" download="santa-photo.jpg">DOWNLOAD</a></div>
 
 <script type="importmap">{ "imports": { "three": "./vendor/three.module.js" } }</script>
-<script type="module" src="./game.js?v=119"></script>
+<script type="module" src="./game.js?v=120"></script>
 </body>
 </html>

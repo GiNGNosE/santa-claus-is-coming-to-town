@@ -1517,16 +1517,25 @@ const SOUND_FILES = ['amb_town', 'amb_crowd', 'amb_birds', 'car_pass', 'door_ope
   ...[1, 2, 3, 4, 5, 6].map((i) => 'voice/a' + i), ...Array.from({ length: 22 }, (_, i) => 'voice/b' + (i + 1)), 'voice/c1', 'voice/c2', 'voice/c3', 'voice/c4', 'voice/d1', 'voice/d2', 'voice/d3',
   ...[1, 2, 3, 4, 5, 6, 7].flatMap((i) => ['a', 't', 'g'].map((t) => 'voice/sf' + i + t).concat(['x', 'y', 'z'].map((t) => 'voice/sm' + i + t))),
   ...[1, 2, 3, 4, 5].flatMap((i) => ['voice/e' + i + 'm', 'voice/e' + i + 'f']), 'voice/o1', 'voice/o2', 'voice/o3', 'voice/o4'];
-const RADIO = ['radio_king', 'radio_wish', 'radio_tree'];
-const RADIO_INFO = { radio_king: 'Good King Wenceslas — Airmen of Note', radio_wish: 'We Wish You a Merry Christmas — USAF Band of Mid-America', radio_tree: 'O Christmas Tree — Airmen of Note' };
+const STATIONS = [['North Pole FM', ['radio_king', 'radio_wish', 'radio_tree']], ['COAL 24.12 FM', ['radio_trap1', 'radio_trap2', 'radio_trap3', 'radio_trap4', 'radio_trap5', 'radio_trap6']]];      // one station per genre; R (or the radio button) changes it
+let station = 0, RADIO = STATIONS[0][1];
+const RADIO_INFO = { radio_king: 'Good King Wenceslas — Airmen of Note', radio_wish: 'We Wish You a Merry Christmas — USAF Band of Mid-America', radio_tree: 'O Christmas Tree — Airmen of Note',
+  radio_trap1: 'Chimney Drop', radio_trap2: 'Sleigh Got Totaled', radio_trap3: 'Naughty List', radio_trap4: 'No Reindeer', radio_trap5: 'Coal Season', radio_trap6: 'Midnight Delivery' };      // the trap station's titles are the game's own; the real ones are in assets/audio/SOURCES.txt
 let radioCard = 0;
 function showRadio() {
   $('track').textContent = RADIO_INFO[RADIO[radioIx]];
+  $('station').textContent = STATIONS[station][0];
   $('radio').classList.add('on');
   clearTimeout(radioCard);
   radioCard = setTimeout(() => $('radio').classList.remove('on'), 5200);
 }
 let radioIx = Math.floor(Math.random() * RADIO.length);
+function nextStation() {
+  if (!radio || !player.car || game.mode !== 'play') return;
+  station = (station + 1) % STATIONS.length; RADIO = STATIONS[station][1]; radioIx = Math.floor(Math.random() * RADIO.length);
+  play('tick', 0.5);
+  radio.src = './assets/audio/' + RADIO[radioIx] + '.mp3'; radio.play().catch(() => {}); showRadio();
+}
 function applySet() {
   if (mix.master) { mix.master.gain.value = SET.master; mix.music.gain.value = SET.music; mix.voice.gain.value = SET.voice; mix.sfx.gain.value = SET.sfx; }
   document.body.classList.toggle('nosubs', !SET.subs);
@@ -2554,6 +2563,7 @@ const KEYMAP = { KeyW: 'up', ArrowUp: 'up', KeyS: 'down', ArrowDown: 'down', Key
 addEventListener('keydown', (e) => {
   if (KEYMAP[e.code]) { keys[KEYMAP[e.code]] = true; e.preventDefault(); }
   else if (e.code === 'KeyE' && !e.repeat) use();
+  else if (e.code === 'KeyR' && !e.repeat) nextStation();
   else if (e.code === 'Tab') { e.preventDefault(); if (!e.repeat) nextWeapon(); }
   else if (e.code === 'Space' && !introOpen()) { e.preventDefault(); if (!e.repeat && game.mode === 'play') throwPresent(); }
   else if (introOpen()) { if ((e.code === 'Enter' || e.code === 'Space') && !e.repeat) { e.preventDefault(); introTap(); } }
@@ -2594,7 +2604,7 @@ const stick = { on: false, id: -1, x: 0, y: 0, cx: 0, cy: 0 };
 }
 for (const b of document.querySelectorAll('#touch button')) {
   const k = b.dataset.k, a = b.dataset.a;
-  b.addEventListener('pointerdown', (e) => { e.preventDefault(); if (k) keys[k] = true; else if (a === 'use') use(); else if (a === 'swap') nextWeapon(); else throwPresent(); });
+  b.addEventListener('pointerdown', (e) => { e.preventDefault(); if (k) keys[k] = true; else if (a === 'use') use(); else if (a === 'swap') nextWeapon(); else if (a === 'radio') nextStation(); else throwPresent(); });
   for (const ev of ['pointerup', 'pointercancel', 'pointerleave']) b.addEventListener(ev, () => { if (k) keys[k] = false; });
 }
 
@@ -3263,7 +3273,7 @@ function updateDamage(dt) {
     hp.classList.toggle('low', d >= MAX_DAMAGE * 0.65);
   }
   const tb = $('turbo'), sp = pc && pc.sport;
-  tb.style.display = sp ? 'block' : 'none'; document.body.classList.toggle('sportcar', !!sp);
+  tb.style.display = sp ? 'block' : 'none'; document.body.classList.toggle('sportcar', !!sp); document.body.classList.toggle('incar', !!pc);
   if (sp) { $('turbobar').style.width = 100 * pc.turbo + '%'; tb.classList.toggle('on', pc.boost); }
 }
 

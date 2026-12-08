@@ -7,3 +7,11 @@ Sound effects (doors, engine, start, thump, horn, shot_*, rocket, crash, bodyhit
 
 Menu music (housetop.mp3): "Up on a Housetop" by Kevin MacLeod (incompetech.com), licensed under Creative Commons: By Attribution 3.0 (http://creativecommons.org/licenses/by/3.0/), via Wikimedia Commons. Level-adjusted and re-encoded.
 Sad ending music (sad.mp3): "Silent Night" by Kevin MacLeod (incompetech.com), licensed under Creative Commons: By Attribution 3.0 (http://creativecommons.org/licenses/by/3.0/), via Wikimedia Commons. Level-adjusted and re-encoded.
+
+Radio, trap station (radio_trap1-6.mp3): from Pixabay (pixabay.com/music), used under the Pixabay Content License; re-encoded. The titles shown in the game are made up; the originals are:
+  radio_trap1 "Trap - Trap Beat" by ViacheslavStarostin - https://pixabay.com/music/trap-trap-trap-beat-639216/
+  radio_trap2 "Trap Banger" by alex-morgan - https://pixabay.com/music/trap-trap-banger-591329/
+  radio_trap3 "Trap - Trap Beat" by vaitsez - https://pixabay.com/music/trap-trap-trap-beat-595800/
+  radio_trap4 "Trap - Trap Beat" by vaitsez - https://pixabay.com/music/trap-trap-trap-beat-645543/
+  radio_trap5 "Trap Instrumental" by Sub_Clair - https://pixabay.com/music/trap-trap-instrumental-629686/
+  radio_trap6 "Vlog Rap Beat" by GR0ZA - https://pixabay.com/music/trap-vlog-rap-beat-471184/
