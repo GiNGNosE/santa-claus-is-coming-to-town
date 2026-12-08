@@ -2799,14 +2799,47 @@ function busted() {
   const s = carPoint(pc, -2.0, pc.S.seatZ);
   Object.assign(pc, { holdDoor: true, doorA: DOOR_OPEN, vx: 0, vz: 0 });
   if (arrest) { s.x = arrest.x; s.z = arrest.z; }
-  game.bust = { t: 0, cop, x: s.x, z: s.z, h: pc.h, sh: player.h, down: 0, cuffed: false, clicked: false, done: false };
+  game.bust = { t: 0, cop, x: s.x, z: s.z, h: pc.h, sh: player.h, down: 0, cuffed: false, clicked: false, done: false, pc };
   clearTimeout(toastTimer); $('toast').className = '';
   $('lights').classList.add('on');
   sfx.doorOpen(); sfx.no(); game.shake = 0.5;
 }
 // hands up -> the officer runs over from the patrol car -> Santa is shoved face down and cuffed
+function updateEscort(b) {
+  const dt = game.realDt ?? 0.016, pc = b.pc, e = b.esc;
+  e.t += dt;
+  const walk = (o, t, v) => { const dx = t.x - o.x, dz = t.z - o.z, d = Math.hypot(dx, dz); if (d < 0.15) return true; const st = Math.min(d, v * dt); o.x += (dx / d) * st; o.z += (dz / d) * st; o.h = angleLerp(o.h, Math.atan2(dx, dz), 1 - Math.exp(-9 * dt)); return false; };
+  const sw = Math.sin(e.t * 9) * 0.55;
+  if (e.stage === 0) {                        // hauled back onto his feet
+    e.up = Math.min(1, e.up + dt / 0.8);
+    const k = 1 - smooth(e.up);
+    santa.position.set(player.x, 0.3 * k, player.z); santa.rotation.set(k * Math.PI / 2, e.s.h, 0); pose(santa, 0, 0.9, 0.9);
+    b.cop.position.set(e.c.x, 0, e.c.z); b.cop.rotation.set(k * 0.55, e.c.h, 0); pose(b.cop, 0, -1.4 * k - 0.2, -1.4 * k - 0.2);
+    if (e.up >= 1) e.stage = 1;
+    return;
+  }
+  if (e.stage === 1) {                        // walked to the car, head down, the officer a step behind with a hand on him
+    if (walk(e.s, e.way[0], e.v)) { e.way.shift(); if (!e.way.length) { e.stage = 2; e.t2 = 0; b.inCar = true; pc.holdDoor = false; sfx.doorShut(); } }
+    walk(e.c, { x: e.s.x - Math.sin(e.s.h) * 0.85, z: e.s.z - Math.cos(e.s.h) * 0.85 }, e.v * 1.15);
+    e.c.h = angleLerp(e.c.h, e.s.h, 1 - Math.exp(-6 * dt));
+    player.x = e.s.x; player.z = e.s.z;
+    santa.position.set(e.s.x, Math.abs(sw) * 0.05, e.s.z); santa.rotation.set(0.28, e.s.h, 0); pose(santa, sw, 0.9, 0.9);
+    b.cop.position.set(e.c.x, Math.abs(sw) * 0.05, e.c.z); b.cop.rotation.set(0, e.c.h, 0); pose(b.cop, -sw, -1.25, sw);
+    return;
+  }
+  if (e.stage === 2) {                        // the officer gets in behind the wheel
+    const at = walk(e.c, e.seat, 3.2);
+    b.cop.position.set(e.c.x, 0, e.c.z); b.cop.rotation.set(0, e.c.h, 0); pose(b.cop, at ? 0 : sw, at ? 0 : sw, at ? 0 : -sw);
+    e.t2 += dt;
+    if (at || e.t2 > 3) { b.cop.visible = false; e.stage = 3; e.t2 = 0; sfx.doorShut(); }
+    return;
+  }
+  e.t2 += dt;
+  if (e.t2 > 0.5 && e.t2 < 9) b.drive = true; else b.drive = false;      // and off to the station
+}
 function updateBust(dt) {
   const b = game.bust;
+  if (b.esc) { updateEscort(b); return; }
   b.t += dt;
   // the officer ends up kneeling beside Santa's back, facing across him
   const tx = player.x + Math.sin(b.sh) * 0.9 + Math.cos(b.sh) * 1.0, tz = player.z + Math.cos(b.sh) * 0.9 - Math.sin(b.sh) * 1.0;
@@ -2833,7 +2866,17 @@ function updateBust(dt) {
   pose(b.cop, sw, sw ? -sw : -1.4 * k - 0.2, sw ? sw : -1.4 * k - 0.2);
   player.h += dt * 0.35;                                                       // the camera circles the scene
   if (b.cuffed) b.rt += game.realDt ?? dt;
-  if (b.cuffed && b.rt > 3.4 && !b.done) { b.done = true; finish(true); }
+  if (b.cuffed && b.rt > 3.4 && !b.done) {
+    b.done = true; finish(true);
+    const pc = b.pc, cs = Math.cos(pc.h), sn = Math.sin(pc.h), dx = player.x - pc.x, dz = player.z - pc.z, lx = cs * dx - sn * dz, lz = sn * dx + cs * dz;
+    const end = lz > 0 ? 3.9 : -3.9, way = [];
+    if (lx > 1 && Math.abs(lz) < 3.4) way.push(carPoint(pc, 1.9, end));          // on the far side: round the end of the car, not through it
+    if (lx > -1) way.push(carPoint(pc, -1.9, end));
+    way.push(carPoint(pc, -1.5, pc.S.seatZ - 1.0));
+    let len = 0, q = { x: player.x, z: player.z };
+    for (const w of way) { len += Math.hypot(w.x - q.x, w.z - q.z); q = w; }
+    b.esc = { t: 0, t2: 0, stage: 0, up: 0, way, v: Math.max(2.4, len / 6), s: { x: player.x, z: player.z, h: b.sh }, c: { x: b.x, z: b.z, h: b.h }, seat: carPoint(pc, -1.5, pc.S.seatZ) };
+  }
 }
 const officers = [];       // police on foot: they get out of the patrol car, chase Santa, arrest him or shoot
 const shells = [];         // tank shells in flight
@@ -3406,7 +3449,7 @@ function explode(x, z, say = 'boom') {
   pts.frustumCulled = false;
   scene.add(pts);
   bursts.push({ pts, vel, t: 0 });
-  if (Math.hypot(x - player.x, z - player.z) < 40) game.shake = 0.5;
+  { const qd = Math.hypot(x - player.x, z - player.z); if (qd < 70) { game.shake = Math.max(game.shake, 0.9 * (1 - qd / 70)); game.quake = Math.max(game.quake || 0, 1.2 * (1 - qd / 70)); } }      // the blast wave: a sharp jolt, then a slower rolling shudder
   play(pick(['boom1', 'boom2']), 0.2 + 0.9 * farVol(x, z, 100), rand(0.8, 1));
 }
 // one pull of the trigger: aims slightly towards the nearest target ahead, then marches each round down the street
@@ -3934,7 +3977,7 @@ function update(dt) {
   const thr = free ? (keys.up ? 1 : 0) - (keys.down ? 1 : 0) : 0;
   const steer = !free ? 0 : stick.on ? -clamp((Math.abs(stick.x) - 0.15) / 0.7, 0, 1) * Math.sign(stick.x) : (keys.left ? 1 : 0) - (keys.right ? 1 : 0);
 
-  for (const c of police) { if (playing && c.police && !(c.disabled > 0) && !c.out) policeAI(c, dt); else c.ai = null; }
+  for (const c of police) { if (playing && c.police && !(c.disabled > 0) && !c.out) policeAI(c, dt); else c.ai = game.bust && game.bust.drive && c === game.bust.pc ? { thr: 0.55, steer: 0 } : null; }
   for (const c of cars) if (c.route0) { if (c.driver && !c.wreck && c !== player.car && game.mode !== 'title') trafficAI(c, dt); else c.ai = null; }
   for (const c of cars) {
     const me = c === player.car;
@@ -3945,7 +3988,7 @@ function update(dt) {
   carsCollide();
 
   let speed = 0;
-  santa.visible = !player.car && game.mode !== 'title';
+  santa.visible = !player.car && game.mode !== 'title' && !(game.bust && game.bust.inCar);
   if (game.death) updateDeath(dt);
   else if (game.blast) updateBlast(dt);
   else if (game.bust) updateBust(dt);
@@ -4028,8 +4071,9 @@ function update(dt) {
   const dist = player.car ? 12 + speed * 0.16 : player.anim ? 9.5 : 8.5, height = game.bust ? 9.5 : player.car ? 6 : 4.6;   // look down on the arrest so cars do not block the view
   const sx = Math.sin(game.camH), sz = Math.cos(game.camH);
   game.shake *= Math.exp(-6 * dt);
-  const sh = game.shake * 0.8;
-  camera.position.set(game.camX - sx * dist + rand(-sh, sh), height + player.y * 0.75 + rand(-sh, sh), game.camZ - sz * dist);
+  game.quake = (game.quake || 0) * Math.exp(-2.4 * dt);
+  const sh = game.shake * 0.8 + game.quake * 0.45;
+  camera.position.set(game.camX - sx * dist + rand(-sh, sh), height + player.y * 0.75 + rand(-sh, sh), game.camZ - sz * dist + rand(-sh, sh) * 0.5);
   if (camera.position.y < 9) {
     const cx = camera.position.x, cz = camera.position.z;
     let t = 1;
@@ -4045,6 +4089,7 @@ function update(dt) {
     camera.position.set(game.camX + (cx - game.camX) * game.camT, camera.position.y + (1 - game.camT) * 3.2, game.camZ + (cz - game.camZ) * game.camT);
   } else game.camT = 1;
   camera.lookAt(game.camX + sx * 5, 1.5 + player.y * 0.85, game.camZ + sz * 5);
+  if (game.quake > 0.02) camera.rotateZ(rand(-1, 1) * game.quake * 0.045);
   if (game.freeCam) { camera.position.copy(game.freeCam.pos); camera.lookAt(game.freeCam.at); }   // debugging: hold a fixed view
 
   if (game.mode === 'title') {          // before the game starts the camera drifts round the park
@@ -4221,4 +4266,4 @@ requestAnimationFrame(frame);
 // for debugging in the console
 $('start').disabled = false;
 $('start').textContent = 'START';
-window.__g = { lineCh, screams, adSpots, camera, usedLines, vox, santaLine, santaSays, santaSound, santaCh, grunt, chat, hitCry, peds, amb, VOX, cry, mutter, freeRoam, missionDone, delivered, openMenu, roofs, pumps, caches, colliders, makeFigure, figures, santa, STOUT_POSE, album, snapPhoto, startPhoto, startDawn, hurt, busted, gunModel, makeCar, held, medkits, MODELS, rockets, draw, isFancy: () => fancy, peds, addDamage, pickups, tracers, WEAPONS, game, player, cars, houses, victims, police, keys, use, throwPresent, start, update, renderer, scene, camera };
+window.__g = { explode, lineCh, screams, adSpots, camera, usedLines, vox, santaLine, santaSays, santaSound, santaCh, grunt, chat, hitCry, peds, amb, VOX, cry, mutter, freeRoam, missionDone, delivered, openMenu, roofs, pumps, caches, colliders, makeFigure, figures, santa, STOUT_POSE, album, snapPhoto, startPhoto, startDawn, hurt, busted, gunModel, makeCar, held, medkits, MODELS, rockets, draw, isFancy: () => fancy, peds, addDamage, pickups, tracers, WEAPONS, game, player, cars, houses, victims, police, keys, use, throwPresent, start, update, renderer, scene, camera };
