@@ -1520,14 +1520,14 @@ const SOUND_FILES = ['amb_town', 'amb_crowd', 'amb_birds', 'car_pass', 'door_ope
   ...[1, 2, 3, 4, 5, 6].map((i) => 'voice/a' + i), ...Array.from({ length: 22 }, (_, i) => 'voice/b' + (i + 1)), 'voice/c1', 'voice/c2', 'voice/c3', 'voice/c4', 'voice/d1', 'voice/d2', 'voice/d3',
   ...[1, 2, 3, 4, 5, 6, 7].flatMap((i) => ['a', 't', 'g'].map((t) => 'voice/sf' + i + t).concat(['x', 'y', 'z'].map((t) => 'voice/sm' + i + t))),
   ...[1, 2, 3, 4, 5].flatMap((i) => ['voice/e' + i + 'm', 'voice/e' + i + 'f']), 'voice/o1', 'voice/o2', 'voice/o3', 'voice/o4'];
-const STATIONS = [['SANTA MIC', ['radio_song5', 'radio_song6', 'radio_song7', 'radio_song8']],      // Japanese songs written for the game: the station the radio starts on
+const STATIONS = [['SANTA MIC', ['radio_song5', 'radio_song6', 'radio_song7', 'radio_song8', 'radio_song9']],      // Japanese songs written for the game: the station the radio starts on
   ['BLACKOUT 12.25', ['radio_rap1', 'radio_rap2', 'radio_rap3', 'radio_song4']],      // rap
   ['North Pole FM', ['radio_king', 'radio_wish', 'radio_tree']], ['COAL 24.12 FM', ['radio_trap1', 'radio_trap2', 'radio_trap3', 'radio_trap4', 'radio_trap5', 'radio_trap6']],
   ['RUDOLPH 808', ['radio_hip1', 'radio_hip2', 'radio_hip3', 'radio_hip4', 'radio_hip5', 'radio_hip6', 'radio_hip7', 'radio_hip8', 'radio_hip9', 'radio_hip10', 'radio_hip11']]];      // one station per genre; R (or the radio button) changes it
 let station = 0, RADIO = STATIONS[0][1];
 const RADIO_INFO = { radio_king: 'Good King Wenceslas — Airmen of Note', radio_wish: 'We Wish You a Merry Christmas — USAF Band of Mid-America', radio_tree: 'O Christmas Tree — Airmen of Note',
   radio_trap1: 'Chimney Drop', radio_trap2: 'Sleigh Got Totaled', radio_trap3: 'Naughty List', radio_trap4: 'No Reindeer', radio_trap5: 'Coal Season', radio_trap6: 'Midnight Delivery',
-  radio_song5: '午前4時のサンタクロース', radio_song6: 'トナカイなしのクリスマスイブ', radio_song7: '助手席のサンタ', radio_song8: '来年までのおやすみ', radio_rap1: 'Strictly Uncontrolled', radio_rap2: 'Midnight Payload', radio_rap3: 'Carbon Fiber Crown', radio_song4: 'No Milk No Cookies', radio_hip1: 'V12 Sleigh', radio_hip2: 'Blue Christmas Eve', radio_hip3: 'List Checked Twice', radio_hip4: 'Red Suit Black Mask', radio_hip5: 'Chimney Flow', radio_hip6: 'Milk & Cookies', radio_hip7: 'Turbo Rudolph', radio_hip8: 'Black Ice', radio_hip9: 'No Brakes on 24th', radio_hip10: 'Present Drop', radio_hip11: 'Silent Night Shift' };      // the trap station's titles are the game's own; the real ones are in assets/audio/SOURCES.txt
+  radio_song5: '午前4時のサンタクロース', radio_song6: 'トナカイなしのクリスマスイブ', radio_song7: '助手席のサンタ', radio_song8: '来年までのおやすみ', radio_song9: '黒いサンタの掟', radio_rap1: 'Strictly Uncontrolled', radio_rap2: 'Midnight Payload', radio_rap3: 'Carbon Fiber Crown', radio_song4: 'No Milk No Cookies', radio_hip1: 'V12 Sleigh', radio_hip2: 'Blue Christmas Eve', radio_hip3: 'List Checked Twice', radio_hip4: 'Red Suit Black Mask', radio_hip5: 'Chimney Flow', radio_hip6: 'Milk & Cookies', radio_hip7: 'Turbo Rudolph', radio_hip8: 'Black Ice', radio_hip9: 'No Brakes on 24th', radio_hip10: 'Present Drop', radio_hip11: 'Silent Night Shift' };      // the trap station's titles are the game's own; the real ones are in assets/audio/SOURCES.txt
 let radioCard = 0;
 function showRadio() {
   $('track').textContent = RADIO_INFO[RADIO[radioIx]];
