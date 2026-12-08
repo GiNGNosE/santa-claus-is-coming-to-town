@@ -15,7 +15,7 @@ const HALF = (N * PITCH + ROAD) / 2;          // half size of the town
 const START_TIME = 80, THROW_RANGE = 24;
 const GOAL = 20;                       // the mission: this many presents before dawn
 // what the player has chosen in the settings (kept between visits)
-const SET = { master: 0.8, music: 0.7, voice: 1, sfx: 0.8, subs: true, police: true };
+const SET = { master: 0.8, music: 0.7, voice: 1, sfx: 0.8, subs: true, cops: false };      // cops: whether the police still come after the last present (off unless switched on in the menu)
 try { Object.assign(SET, JSON.parse(localStorage.getItem('santaSet') || '{}')); } catch (e) {}
 const mix = {};                        // the mixing desk: sfx, voice and radio each through their own fader, then the master
 const rand = (a, b) => a + Math.random() * (b - a);
@@ -2671,7 +2671,7 @@ function openMenu() {
   if (introOpen() || game.mode === 'dawn') return;
   game.paused = game.mode === 'play';
   for (const k of ['master', 'music', 'voice', 'sfx']) $('set_' + k).value = Math.round(SET[k] * 100);
-  $('set_subs').checked = SET.subs; $('set_police').checked = SET.police;
+  $('set_subs').checked = SET.subs; $('set_police').checked = SET.cops;
   $('menu').classList.toggle('ingame', game.mode === 'play'); $('menu').classList.toggle('free', !!game.free && game.mode === 'play');
   $('menu').classList.remove('hidden');
   if (game.paused && ac) ac.suspend();
@@ -2693,7 +2693,7 @@ function toTitle() {
 }
 for (const k of ['master', 'music', 'voice', 'sfx']) $('set_' + k).addEventListener('input', (e) => { SET[k] = e.target.value / 100; applySet(); });
 $('set_subs').addEventListener('change', (e) => { SET.subs = e.target.checked; applySet(); });
-$('set_police').addEventListener('change', (e) => { SET.police = e.target.checked; applySet(); if (!SET.police && game.free) sendPoliceHome(); });
+$('set_police').addEventListener('change', (e) => { SET.cops = e.target.checked; applySet(); if (!SET.cops && game.free) sendPoliceHome(); });
 function sendPoliceHome() {           // the morning after, with the police switched off: everything of theirs leaves the streets
   game.crime = 0; game.lastLevel = 0;
   for (const c of police) { scene.remove(c.mesh); const i = cars.indexOf(c); if (i >= 0) cars.splice(i, 1); }
@@ -2719,7 +2719,7 @@ const police = [];        // every patrol car spawned this run (c.police is fals
 let bustT = 0, safeT = 0, sirenT = 0;
 // stars follow the crimes committed: theft 1, dragging a driver out 1, wrecking a patrol car 2, killing someone 3
 const STAR_AT = [3, 8, 16, 28, 44];      // crime points needed for each star: a stolen car is 1, a dead bystander 3, an officer 2 more
-const wantedLevel = () => (game.free && !SET.police ? 0 : STAR_AT.filter((n) => game.crime >= n).length);
+const wantedLevel = () => (game.free && !SET.cops ? 0 : STAR_AT.filter((n) => game.crime >= n).length);
 
 function farCorner() {     // a junction out of sight but not far away
   const all = [];
@@ -4071,7 +4071,7 @@ function update(dt) {
   updateEnemies(dt, playing, speed);
   updateWeapons(dt, playing);
   updatePeds(dt, playing, speed);
-  megaphone(); convo(); mutter(); morningCall(); waitingKid(); indoor(); adSeen(); chickenTalk(); fastTalk(dt); if (game.free && !SET.police && game.crime) game.crime = 0; updateAmbient(dt);
+  megaphone(); convo(); mutter(); morningCall(); waitingKid(); indoor(); adSeen(); chickenTalk(); fastTalk(dt); if (game.free && !SET.cops && game.crime) game.crime = 0; updateAmbient(dt);
   if (game.photo) updatePhoto(dt);
   updateDamage(dt);
 
