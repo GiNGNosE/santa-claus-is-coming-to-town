@@ -1899,8 +1899,11 @@ for (const b of document.querySelectorAll('#touch button')) {
 }
 
 function start() {
-  if (MOBILE && !document.fullscreenElement && document.documentElement.requestFullscreen) {      // phones that allow it: take the whole screen, sideways, so the browser's bars are out of the way
-    document.documentElement.requestFullscreen({ navigationUI: 'hide' }).then(() => screen.orientation && screen.orientation.lock && screen.orientation.lock('landscape')).catch(() => {});
+  // phones that allow it: take the whole screen, sideways, so the browser's bars are out of the way.
+  // a desktop window that already fills the screen (macOS full screen): there the tab bar slides down over the top of the page whenever the pointer goes up, so go properly full screen
+  const filling = !MOBILE && outerHeight >= screen.height - 2 && outerWidth >= screen.width - 2;
+  if ((MOBILE || filling) && !document.fullscreenElement && document.documentElement.requestFullscreen) {
+    document.documentElement.requestFullscreen({ navigationUI: 'hide' }).then(() => MOBILE && screen.orientation && screen.orientation.lock && screen.orientation.lock('landscape')).catch(() => {});
   }
   initAudio();
   if (ac && ac.state === 'suspended') ac.resume();
