@@ -3477,9 +3477,73 @@ function cheatSleigh() {
   return true;
 }
 const SLEIGH_FACE = -Math.PI / 2, SLEIGH_SEAT = 0.45;                // which way the sleigh model points
-const SECRET = [['', 'ソリで空を飛ぶ', cheatSleigh, 1871022201, 11]];      // not on the board in the church: the code on its back wall leads here
+const SECRET = [['', 'ソリで空を飛ぶ', cheatSleigh, 1871022201, 11], ['', 'SYSTEMI CO., LTD.', cheatLogo, 3960193857, 7, true]];      // not on the board in the church: the code on its back wall leads here
+// the company's name typed in: a rocket goes up beyond the houses and opens into its logo, as wide as the town, with ordinary bursts all round it
+const logoShows = [], usedCheats = new Set();
+let logoDots = null;
+let logoAt = -1e9;
+function cheatLogo() {
+  if (performance.now() - logoAt < 180000) return false;      // one show, then nothing for three minutes
+  logoAt = performance.now();
+  const go = () => {
+    const fx = Math.sin(game.camH), fz = Math.cos(game.camH), rx = -fz, rz = fx;
+    const show = { cx: player.x + fx * 300, cz: player.z + fz * 300, cy: 45, rx, rz, t: -1.6, W: 62, pts: null, trail: null };
+    show.trail = mesh(scene, BALL, glow(0xfff0c0), show.cx, 0, show.cz); show.trail.scale.setScalar(1.6);
+    logoShows.push(show);
+    play('rocket', 0.5, 0.7);
+  };
+  if (logoDots) { go(); return true; }
+  const im = new Image();
+  im.onload = () => {
+    // find the logo in the picture, then sample just that part: the dots are kept in units of its height
+    const bright = (d, i) => d[i * 4] + d[i * 4 + 1] + d[i * 4 + 2] > 380;
+    const c = document.createElement('canvas'), g = c.getContext('2d', { willReadFrequently: true });
+    c.width = 256; c.height = 128; g.drawImage(im, 0, 0, 256, 128);
+    let d = g.getImageData(0, 0, 256, 128).data, x0 = 256, x1 = 0, y0 = 128, y1 = 0;
+    for (let y = 0; y < 128; y++) for (let x = 0; x < 256; x++) if (bright(d, y * 256 + x)) { x0 = Math.min(x0, x); x1 = Math.max(x1, x); y0 = Math.min(y0, y); y1 = Math.max(y1, y); }
+    x0 = Math.max(0, x0 - 5); x1 = Math.min(255, x1 + 5); y0 = Math.max(0, y0 - 3); y1 = Math.min(127, y1 + 3);      // thin strokes at the edges are too faint at this size to have been counted
+    const k = im.width / 256, asp = (x1 - x0 + 1) / (y1 - y0 + 1), h = 110, w = Math.round(h * asp);
+    c.width = w; c.height = h; g.drawImage(im, x0 * k, y0 * k, (x1 - x0 + 1) * k, (y1 - y0 + 1) * k, 0, 0, w, h);
+    d = g.getImageData(0, 0, w, h).data; logoDots = [];
+    for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) if (bright(d, y * w + x)) logoDots.push((x / w - 0.5) * asp, 0.5 - y / h);
+    if (game.mode === 'play') go();
+  };
+  im.src = './assets/ads/si_black.jpg';
+  return true;
+}
+function updateLogoShows(dt) {
+  for (let i = logoShows.length - 1; i >= 0; i--) {
+    const s = logoShows[i]; s.t += dt;
+    if (s.t < 0) {                                  // the rocket climbing
+      s.trail.position.y = s.cy * (1 + s.t / 1.6);
+      if (Math.random() < dt * 40) puff(s.cx + rand(-1, 1), s.trail.position.y - 2, s.cz + rand(-1, 1), 1, 0.8, 0.4, rand(3, 6), 0.7);
+      continue;
+    }
+    if (!s.pts) {
+      scene.remove(s.trail);
+      const n = logoDots.length / 2, pos = new Float32Array(n * 3), col = new Float32Array(n * 3);
+      for (let k = 0; k < n; k++) { const gold = Math.random() < 0.25; col[k * 3] = 1; col[k * 3 + 1] = gold ? 0.8 : 1; col[k * 3 + 2] = gold ? 0.35 : 1; }
+      const geo = new THREE.BufferGeometry();
+      geo.setAttribute('position', new THREE.BufferAttribute(pos, 3)); geo.setAttribute('color', new THREE.BufferAttribute(col, 3));
+      s.pts = new THREE.Points(geo, new THREE.PointsMaterial({ size: 2.4, map: TEX.dot, vertexColors: true, transparent: true, depthWrite: false, fog: false, blending: THREE.AdditiveBlending }));
+      s.pts.frustumCulled = false; scene.add(s.pts);
+      play('boom1', 1, 0.6); play('boom2', 0.9, 0.8); game.quake = Math.max(game.quake || 0, 0.8);
+      for (let k = 0; k < 10; k++) setTimeout(() => { if (game.mode !== 'play') return; fireworks(s.cx - Math.sin(game.camH) * 120 + s.rx * rand(-110, 110), rand(20, 80), s.cz - Math.cos(game.camH) * 120 + s.rz * rand(-110, 110)); play(k % 2 ? 'boom1' : 'boom2', 0.3, rand(1.4, 2.1)); }, 500 + k * 380);
+    }
+    const a = s.pts.geometry.attributes.position, e = 1 - Math.pow(1 - Math.min(1, s.t / 0.7), 3), sag = Math.max(0, s.t - 1.5) * 2.2;      // out to its shape fast, hang, then sink
+    for (let k = 0, j = 0; k < logoDots.length; k += 2, j += 3) {
+      const u = logoDots[k] * s.W * e, v = logoDots[k + 1] * s.W * e;
+      a.array[j] = s.cx + s.rx * u; a.array[j + 1] = s.cy + v - sag * (0.6 + ((k * 7) % 10) / 12); a.array[j + 2] = s.cz + s.rz * u;
+    }
+    a.needsUpdate = true;
+    s.pts.material.opacity = 0.5 * (s.t < 3.4 ? 0.8 + 0.2 * Math.sin(s.t * 30) : Math.max(0, 1 - (s.t - 3.4) / 1.6));      // kept low: the dots lie thick and add up
+    if (s.t > 5) { scene.remove(s.pts); s.pts.geometry.dispose(); logoShows.splice(i, 1); }
+  }
+}
 function runCheat(c) {
-  if (game.mode !== 'play' || !hasKey || !c[2]()) return;      // the codes mean nothing to anybody who has not been inside the church
+  if (game.mode !== 'play' || !(hasKey || c[5]) || usedCheats.has(c[2])) return;
+  if (!c[2]()) return;
+  if (c[2] !== cheatLogo) usedCheats.add(c[2]);      // each of the others is good for one vehicle a night      // the codes mean nothing to anybody who has not been inside the church (the company's name needs no key)
   play('pickup', 0.9); game.shake = Math.max(game.shake, 0.2);
   toast('《CHEAT：' + c[1] + '》', 'say');
 }
@@ -3990,6 +4054,8 @@ function clearWeapons() {
   makeMedkit(0, true);
   for (const o of [...pickups.map((p) => p.g), ...tracers.map((p) => p.m), ...rockets.map((p) => p.m), ...bursts.map((p) => p.pts)]) scene.remove(o);
   pickups.length = tracers.length = rockets.length = bursts.length = 0;
+  for (const sh of logoShows) { scene.remove(sh.trail); if (sh.pts) scene.remove(sh.pts); }
+  logoShows.length = 0; usedCheats.clear();
   player.weapon = null; player.arsenal = [];
   for (let i = 0; i < PICKUP_N; i++) makePickup();
 }
@@ -4414,7 +4480,7 @@ function update(dt) {
   updateEnemies(dt, playing, speed);
   updateWeapons(dt, playing);
   updatePeds(dt, playing, speed);
-  megaphone(); convo(); mutter(); morningCall(); waitingKid(); indoor(); adSeen(); chickenTalk(); copNear(); pumpRepair(dt); tankFire(dt); churchCheck(); churchKey(dt); qrCheck(); fastTalk(dt); if ((game.free || game.won) && !SET.cops && game.crime) game.crime = 0; updateAmbient(dt);
+  megaphone(); convo(); mutter(); morningCall(); waitingKid(); indoor(); adSeen(); chickenTalk(); copNear(); pumpRepair(dt); tankFire(dt); updateLogoShows(dt); churchCheck(); churchKey(dt); qrCheck(); fastTalk(dt); if ((game.free || game.won) && !SET.cops && game.crime) game.crime = 0; updateAmbient(dt);
   if (game.photo) updatePhoto(dt);
   updateDamage(dt);
 
@@ -4641,4 +4707,4 @@ requestAnimationFrame(frame);
 // for debugging in the console
 $('start').disabled = false;
 $('start').textContent = 'START';
-window.__g = { explode, stunt: () => ({ RAMP, DECK }), key: (v) => (v === undefined ? hasKey : (hasKey = v)), adHold: () => adHold, CHEATS, runCheat, churchDoor: () => churchDoor, qrSpot: () => qrSpot, CLIPS_ELK, MAX_DAMAGE, chickenSpot: () => chickenSpot, lineCh, screams, adSpots, camera, usedLines, vox, santaLine, santaSays, santaSound, santaCh, grunt, chat, hitCry, peds, amb, VOX, cry, mutter, freeRoam, missionDone, delivered, openMenu, roofs, pumps, caches, colliders, makeFigure, figures, santa, STOUT_POSE, album, snapPhoto, startPhoto, startDawn, hurt, busted, gunModel, makeCar, held, medkits, MODELS, rockets, draw, isFancy: () => fancy, peds, addDamage, pickups, tracers, WEAPONS, game, player, cars, houses, victims, police, keys, use, throwPresent, start, update, renderer, scene, camera };
+window.__g = { explode, logoReset: () => { logoAt = -1e9; }, stunt: () => ({ RAMP, DECK }), key: (v) => (v === undefined ? hasKey : (hasKey = v)), adHold: () => adHold, CHEATS, runCheat, churchDoor: () => churchDoor, qrSpot: () => qrSpot, CLIPS_ELK, MAX_DAMAGE, chickenSpot: () => chickenSpot, lineCh, screams, adSpots, camera, usedLines, vox, santaLine, santaSays, santaSound, santaCh, grunt, chat, hitCry, peds, amb, VOX, cry, mutter, freeRoam, missionDone, delivered, openMenu, roofs, pumps, caches, colliders, makeFigure, figures, santa, STOUT_POSE, album, snapPhoto, startPhoto, startDawn, hurt, busted, gunModel, makeCar, held, medkits, MODELS, rockets, draw, isFancy: () => fancy, peds, addDamage, pickups, tracers, WEAPONS, game, player, cars, houses, victims, police, keys, use, throwPresent, start, update, renderer, scene, camera };
