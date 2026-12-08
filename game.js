@@ -1530,8 +1530,9 @@ const RADIO_INFO = { radio_king: 'Good King Wenceslas — Airmen of Note', radio
   radio_song5: '午前4時のサンタクロース', radio_song6: 'トナカイなしのクリスマスイブ', radio_song7: '助手席のサンタ', radio_song8: '来年までのおやすみ', radio_song9: '黒いサンタの掟', radio_rap1: 'Strictly Uncontrolled', radio_rap2: 'Midnight Payload', radio_rap3: 'Carbon Fiber Crown', radio_song4: 'No Milk No Cookies', radio_hip1: 'V12 Sleigh', radio_hip2: 'Blue Christmas Eve', radio_hip3: 'List Checked Twice', radio_hip4: 'Red Suit Black Mask', radio_hip5: 'Chimney Flow', radio_hip6: 'Milk & Cookies', radio_hip7: 'Turbo Rudolph', radio_hip8: 'Black Ice', radio_hip9: 'No Brakes on 24th', radio_hip10: 'Present Drop', radio_hip11: 'Silent Night Shift' };      // the trap station's titles are the game's own; the real ones are in assets/audio/SOURCES.txt
 let radioCard = 0;
 function showRadio() {
-  $('track').textContent = RADIO_INFO[RADIO[radioIx]];
-  $('station').textContent = STATIONS[station][0];
+  const off = station >= STATIONS.length;
+  $('track').textContent = off ? '' : RADIO_INFO[RADIO[radioIx]];
+  $('station').textContent = off ? 'RADIO OFF' : STATIONS[station][0];
   $('radio').classList.add('on');
   clearTimeout(radioCard);
   radioCard = setTimeout(() => $('radio').classList.remove('on'), 5200);
@@ -1539,8 +1540,10 @@ function showRadio() {
 let radioIx = Math.floor(Math.random() * RADIO.length);
 function nextStation() {
   if (!radio || !player.car || game.mode !== 'play') return;
-  station = (station + 1) % STATIONS.length; RADIO = STATIONS[station][1]; radioIx = Math.floor(Math.random() * RADIO.length);
+  station = (station + 1) % (STATIONS.length + 1);      // the slot after the last station is OFF
   play('tick', 0.5);
+  if (station >= STATIONS.length) { radio.pause(); showRadio(); return; }
+  RADIO = STATIONS[station][1]; radioIx = Math.floor(Math.random() * RADIO.length);
   radio.src = './assets/audio/' + RADIO[radioIx] + '.mp3'; radio.play().catch(() => {}); showRadio();
 }
 function applySet() {
@@ -1580,7 +1583,7 @@ function vox(name, vol = 1, rate = 1, muffled = false, ch = null, cry = false) {
     const src = ac.createBufferSource(), g = ac.createGain();
     src.buffer = buf; src.playbackRate.value = rate; g.gain.value = vol;
     if (muffled) { const lp = ac.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 1500; src.connect(lp).connect(g); } else src.connect(g);
-    g.connect(mix.voice); src.start();
+    g.connect(ch === santaCh ? mix.voice : mix.ped); src.start();
     if (ch) ch.src = src;
     if (cry) screamTake(src); else lineCh.src = src;
   }).catch(() => {});
@@ -1589,7 +1592,7 @@ function vox(name, vol = 1, rate = 1, muffled = false, ch = null, cry = false) {
 // the town itself: a bed of distant traffic, people talking where there are people, the cars going past, birds in the morning
 const amb = { ready: false, cars: [] };
 function initAmbient() {
-  const loop = (name) => { const src = ac.createBufferSource(), g = ac.createGain(); src.buffer = SND[name]; src.loop = true; g.gain.value = 0; src.connect(g).connect(mix.sfx); src.start(); return { src, g }; };
+  const loop = (name) => { const src = ac.createBufferSource(), g = ac.createGain(); src.buffer = SND[name]; src.loop = true; g.gain.value = 0; src.connect(g).connect(mix.amb); src.start(); return { src, g }; };
   amb.town = loop('amb_town'); amb.crowd = loop('amb_crowd'); amb.birds = loop('amb_birds');
   for (let i = 0; i < 3; i++) amb.cars.push(loop('car_pass'));
   amb.ready = true;
@@ -1613,6 +1616,7 @@ function initAudio() {
     ac = new (window.AudioContext || window.webkitAudioContext)();
     mix.master = ac.createGain(); mix.master.connect(ac.destination);
     for (const k of ['sfx', 'voice', 'music']) { mix[k] = ac.createGain(); mix[k].connect(mix.master); }
+    mix.ped = ac.createGain(); mix.ped.connect(mix.voice); mix.amb = ac.createGain(); mix.amb.connect(mix.sfx);      // passers-by and the town's hum: both drop back while the car radio plays
     applySet(); loadVox();
     const bus = () => { const g = ac.createGain(); g.gain.value = 0; g.connect(mix.sfx); return g; };
     engGain = bus(); sirenGain = bus(); heliGain = bus();
@@ -1721,7 +1725,7 @@ function speak(line, muffled, vol = 1, rate0 = 0) {
   src.buffer = buf; src.playbackRate.value = rate; g.gain.value = vol * (muffled ? 1.6 : 1.1);
   voiceTake(buf, rate);
   if (muffled) { const lp = ac.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 1100; src.connect(lp).connect(g); } else src.connect(g);
-  g.connect(mix.voice);
+  g.connect(mix.ped);
   src.start();
   lineTake(src, buf.duration / rate);
   return buf.duration / rate;
@@ -1746,7 +1750,7 @@ function cry(q) {                    // screams overlap each other and whatever 
   if (words && !voiceBusy() && !santaTalking()) toast('「' + words + '」', 'say');
   const src = ac.createBufferSource(), g = ac.createGain();
   src.buffer = buf; src.playbackRate.value = v.rate; g.gain.value = 1.7 * vol;
-  src.connect(g).connect(mix.voice); src.start();
+  src.connect(g).connect(mix.ped); src.start();
   take(ch, src, buf.duration / v.rate); ch.scream = true; screamTake(src);
 }
 function hitCry(o) {                 // the moment somebody is struck: a short cry, no words
@@ -1991,7 +1995,7 @@ function pedLine(q, file, text, tag) {
   if (!VOICES || !ac || !buf) return 1.2 + text.length * 0.09;
   const src = ac.createBufferSource(), g = ac.createGain();
   src.buffer = buf; g.gain.value = 1.5 * Math.max(0.35, farVol(q.x, q.z, 45));
-  src.connect(g).connect(mix.voice); src.start();
+  src.connect(g).connect(mix.ped); src.start();
   take(chOf(q), src, buf.duration); lineTake(src, buf.duration);
   return buf.duration;
 }
@@ -2145,7 +2149,7 @@ function chat(q) {
   const src = ac.createBufferSource(), g = ac.createGain();
   voiceTake(buf, v.rate);
   src.buffer = buf; src.playbackRate.value = v.rate; g.gain.value = 1.5;
-  src.connect(g).connect(mix.voice); src.start();
+  src.connect(g).connect(mix.ped); src.start();
   take(chOf(q), src, buf.duration / v.rate); lineTake(src, buf.duration / v.rate);
 }
 // a side view of each gun, rendered once from its model, for the weapon display
@@ -4164,10 +4168,13 @@ function update(dt) {
     engGain.gain.value += ((on ? 0.5 : 0) - engGain.gain.value) * Math.min(1, dt * 8);
     if (engSrc) engSrc.playbackRate.value = 0.75 + speed / 26;          // revs follow the speed
     if (eng12) { const v12 = !!(player.car && player.car.sport); engA.gain.value = v12 ? 0 : 1; eng12.gain.value = v12 ? 1.25 : 0; eng12Src.playbackRate.value = 0.8 + speed / 30; }
-    const tune = playing && !!player.car;                               // radio on while Santa is in a car
+    const tune = playing && !!player.car && station < STATIONS.length;      // radio on while Santa is in a car, unless he switched it off
+    const hot = tune && wantedLevel() > 0 && (police.some((c) => c.police && Math.hypot(c.x - player.x, c.z - player.z) < 55) || officers.some((o) => !o.dead && Math.hypot(o.x - player.x, o.z - player.z) < 40));      // the law close by: the radio drops back so the chase can be heard
+    const duck = tune && !hot, kd = Math.min(1, dt * 3);
+    mix.ped.gain.value += ((duck ? 0.4 : 1) - mix.ped.gain.value) * kd; mix.amb.gain.value += ((duck ? 0.3 : 1) - mix.amb.gain.value) * kd;
     if (tune && radio.paused) { if (!radio.src) radio.src = './assets/audio/' + RADIO[radioIx] + '.mp3'; radio.play().catch(() => {}); showRadio(); }
     else if (!tune && !radio.paused && radioGain.gain.value < 0.02) { radio.pause(); $('radio').classList.remove('on'); }
-    radioGain.gain.value += ((tune ? 0.6 : 0) - radioGain.gain.value) * Math.min(1, dt * 4);
+    radioGain.gain.value += ((tune ? (hot ? 0.2 : 0.6) : 0) - radioGain.gain.value) * Math.min(1, dt * 4);
     if (!playing) { sirenGain.gain.value = 0; heliGain.gain.value = 0; }
   }
 
