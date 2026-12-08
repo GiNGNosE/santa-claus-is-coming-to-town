@@ -134,6 +134,7 @@
   #toast { position: absolute; top: 27%; left: 50%; transform: translateX(-50%); white-space: nowrap;
     padding: 9px 18px 9px 16px; border-left: 2px solid var(--ink); background: rgba(3, 6, 14, .62);
     font: 500 14px/1.2 var(--sans); letter-spacing: .12em; text-shadow: none; opacity: 0; transition: opacity .25s; }
+  #toast.say { white-space: normal; width: max-content; max-width: min(88vw, 34em); text-align: center; text-wrap: balance; }      /* long lines wrap instead of running off the screen */
   #toast.on { opacity: 1; }
   #toast.bad { border-left-color: var(--red); }
   #toast.good { border-left-color: var(--gold); }
@@ -1476,6 +1477,6 @@
 <div id="viewer"><img id="viewImg" alt="photo with Santa"><a id="viewSave" class="save" download="santa-photo.jpg">DOWNLOAD</a></div>
 
 <script type="importmap">{ "imports": { "three": "./vendor/three.module.js" } }</script>
-<script type="module" src="./game.js?v=127"></script>
+<script type="module" src="./game.js?v=128"></script>
 </body>
 </html>
