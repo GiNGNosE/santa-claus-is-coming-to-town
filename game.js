@@ -2693,7 +2693,7 @@ function toTitle() {
 }
 for (const k of ['master', 'music', 'voice', 'sfx']) $('set_' + k).addEventListener('input', (e) => { SET[k] = e.target.value / 100; applySet(); });
 $('set_subs').addEventListener('change', (e) => { SET.subs = e.target.checked; applySet(); });
-$('set_police').addEventListener('change', (e) => { SET.cops = e.target.checked; applySet(); if (!SET.cops && game.free) sendPoliceHome(); });
+$('set_police').addEventListener('change', (e) => { SET.cops = e.target.checked; applySet(); if (!SET.cops && (game.free || game.won)) sendPoliceHome(); });
 function sendPoliceHome() {           // the morning after, with the police switched off: everything of theirs leaves the streets
   game.crime = 0; game.lastLevel = 0;
   for (const c of police) { scene.remove(c.mesh); const i = cars.indexOf(c); if (i >= 0) cars.splice(i, 1); }
@@ -2719,7 +2719,7 @@ const police = [];        // every patrol car spawned this run (c.police is fals
 let bustT = 0, safeT = 0, sirenT = 0;
 // stars follow the crimes committed: theft 1, dragging a driver out 1, wrecking a patrol car 2, killing someone 3
 const STAR_AT = [3, 8, 16, 28, 44];      // crime points needed for each star: a stolen car is 1, a dead bystander 3, an officer 2 more
-const wantedLevel = () => (game.free && !SET.cops ? 0 : STAR_AT.filter((n) => game.crime >= n).length);
+const wantedLevel = () => ((game.free || game.won) && !SET.cops ? 0 : STAR_AT.filter((n) => game.crime >= n).length);
 
 function farCorner() {     // a junction out of sight but not far away
   const all = [];
@@ -3857,6 +3857,7 @@ const DAY = { hemi: new THREE.Color(0xffd2b4), hemiI: 2.2, moon: new THREE.Color
 // all the presents are out: fireworks over the town, and the sun comes up on a job done
 function missionDone() {
   game.won = true;
+  if (!SET.cops) sendPoliceHome();      // the job is done: whoever was after him gives up on the spot
   for (let k = 0; k < 9; k++) setTimeout(() => fireworks(player.x + rand(-22, 22), rand(12, 22), player.z + rand(-22, 22)), 200 + k * 260);
   setTimeout(() => { if (game.mode === 'play' && game.won) startDawn(); }, 1500);
 }
@@ -3866,6 +3867,7 @@ function setSack(on) { const s = santa.getObjectByName('sack'); if (s) s.visible
 function freeRoam() {
   setSack(false);
   game.free = true; game.mode = 'play'; game.dawn = null; game.time = 599; game.crime = 0;
+  if (!SET.cops) sendPoliceHome();
   endSlow();
   hemi.color.copy(DAY.hemi); hemi.intensity = DAY.hemiI; moonLight.color.copy(DAY.moon); moonLight.intensity = DAY.moonI; scene.fog.color.copy(DAY.fog); renderer.toneMappingExposure = DAY.exp;
   dawnSky.material.opacity = 1; if (scene.userData.stars) scene.userData.stars.material.opacity = 0;
@@ -3879,7 +3881,7 @@ function startDawn() {
   game.dawn = { t: 0, shown: false, pos: camera.position.clone(), at: new THREE.Vector3(player.x, player.y + 1.5, player.z) };
   if (engGain) engGain.gain.value = 0;
   $('alarm').classList.remove('on');
-  startSlow('dawn', game.won ? 'MISSION COMPLETED' : 'DAWN');
+  startSlow('dawn', game.won ? 'MISSION\nCOMPLETED' : 'DAWN');
   dawnSky.visible = sunDisc.visible = sunGlow.visible = true;
 }
 function endDawn() {                  // back to night for the next run
@@ -4071,7 +4073,7 @@ function update(dt) {
   updateEnemies(dt, playing, speed);
   updateWeapons(dt, playing);
   updatePeds(dt, playing, speed);
-  megaphone(); convo(); mutter(); morningCall(); waitingKid(); indoor(); adSeen(); chickenTalk(); fastTalk(dt); if (game.free && !SET.cops && game.crime) game.crime = 0; updateAmbient(dt);
+  megaphone(); convo(); mutter(); morningCall(); waitingKid(); indoor(); adSeen(); chickenTalk(); fastTalk(dt); if ((game.free || game.won) && !SET.cops && game.crime) game.crime = 0; updateAmbient(dt);
   if (game.photo) updatePhoto(dt);
   updateDamage(dt);
 
@@ -4270,11 +4272,11 @@ function startSlow(kind, word) {
   document.body.classList.remove('fx-wasted', 'fx-busted');
   if (kind !== 'dawn') { document.body.classList.add('fx-' + kind); play('sting', 0.9); }
   const st = $('busted');
-  st.classList.remove('on'); st.classList.toggle('dawn', kind === 'dawn'); st.classList.toggle('long', word.length > 8); st.textContent = word;
+  st.classList.remove('on'); st.classList.toggle('dawn', kind === 'dawn'); st.classList.toggle('long', word.length > 8); st.classList.toggle('won', word.startsWith('MISSION')); st.textContent = word;
   clearTimeout(startSlow.timer);
   startSlow.timer = setTimeout(() => { if (game.slowmo) st.classList.add('on'); }, 520);
 }
-function endSlow() { game.slowmo = null; clearTimeout(startSlow.timer); document.body.classList.remove('fx-wasted', 'fx-busted'); $('busted').classList.remove('dawn'); }
+function endSlow() { game.slowmo = null; clearTimeout(startSlow.timer); document.body.classList.remove('fx-wasted', 'fx-busted'); $('busted').classList.remove('dawn', 'won'); }
 function slowScale(dt) {
   const m = game.slowmo;
   if (!m) return 1;
