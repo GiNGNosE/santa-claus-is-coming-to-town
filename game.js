@@ -3330,6 +3330,17 @@ function puff(x, y, z, r, g, b, up, life) {
   fxLife[i / 3] = life;
 }
 const MAX_DAMAGE = 14;       // a car takes roughly a dozen hard crashes before it catches fire
+// pulled up at the petrol station and standing still: after a moment the car is put right again, the bar filling back over about three seconds (not once it is on fire)
+let repairT = 0;
+function pumpRepair(dt) {
+  const c = player.car;
+  if (game.mode !== 'play' || !c || c.wreck || c.fuse > 0 || !(c.damage > 0) || Math.hypot(c.vx, c.vz) > 1.5 || !pumps.some((q) => !q.dead && Math.hypot(q.x - c.x, q.z - c.z) < 9)) { repairT = 0; return; }
+  repairT += dt;
+  if (repairT < 0.6) return;
+  if (repairT - dt < 0.6) play('door_open', 0.6);
+  c.damage = Math.max(0, c.damage - (MAX_DAMAGE / 2.6) * dt);
+  if (c.damage === 0) { play('pickup', 0.9); repairT = 0; }
+}
 function addDamage(c, n) {
   if (c.wreck) return;
   c.damage = (c.damage || 0) + n * (c.armor || 1);
@@ -4112,7 +4123,7 @@ function update(dt) {
   updateEnemies(dt, playing, speed);
   updateWeapons(dt, playing);
   updatePeds(dt, playing, speed);
-  megaphone(); convo(); mutter(); morningCall(); waitingKid(); indoor(); adSeen(); chickenTalk(); copNear(); fastTalk(dt); if ((game.free || game.won) && !SET.cops && game.crime) game.crime = 0; updateAmbient(dt);
+  megaphone(); convo(); mutter(); morningCall(); waitingKid(); indoor(); adSeen(); chickenTalk(); copNear(); pumpRepair(dt); fastTalk(dt); if ((game.free || game.won) && !SET.cops && game.crime) game.crime = 0; updateAmbient(dt);
   if (game.photo) updatePhoto(dt);
   updateDamage(dt);
 
@@ -4339,4 +4350,4 @@ requestAnimationFrame(frame);
 // for debugging in the console
 $('start').disabled = false;
 $('start').textContent = 'START';
-window.__g = { explode, chickenSpot: () => chickenSpot, lineCh, screams, adSpots, camera, usedLines, vox, santaLine, santaSays, santaSound, santaCh, grunt, chat, hitCry, peds, amb, VOX, cry, mutter, freeRoam, missionDone, delivered, openMenu, roofs, pumps, caches, colliders, makeFigure, figures, santa, STOUT_POSE, album, snapPhoto, startPhoto, startDawn, hurt, busted, gunModel, makeCar, held, medkits, MODELS, rockets, draw, isFancy: () => fancy, peds, addDamage, pickups, tracers, WEAPONS, game, player, cars, houses, victims, police, keys, use, throwPresent, start, update, renderer, scene, camera };
+window.__g = { explode, MAX_DAMAGE, chickenSpot: () => chickenSpot, lineCh, screams, adSpots, camera, usedLines, vox, santaLine, santaSays, santaSound, santaCh, grunt, chat, hitCry, peds, amb, VOX, cry, mutter, freeRoam, missionDone, delivered, openMenu, roofs, pumps, caches, colliders, makeFigure, figures, santa, STOUT_POSE, album, snapPhoto, startPhoto, startDawn, hurt, busted, gunModel, makeCar, held, medkits, MODELS, rockets, draw, isFancy: () => fancy, peds, addDamage, pickups, tracers, WEAPONS, game, player, cars, houses, victims, police, keys, use, throwPresent, start, update, renderer, scene, camera };
