@@ -1840,6 +1840,7 @@ addEventListener('blur', () => { for (const k in keys) keys[k] = false; });
 addEventListener('contextmenu', (e) => { if (MOBILE) e.preventDefault(); });      // a long press must not open a menu
 
 if (MOBILE) $('touch').classList.add('on');
+if (MOBILE && !document.documentElement.requestFullscreen && !navigator.standalone && !matchMedia('(display-mode: fullscreen), (display-mode: standalone)').matches) $('a2hs').classList.add('on');      // iPhone: full screen only from a home-screen icon, so say how
 // the left thumb: a stick that appears where the thumb lands; up is go, down is back, sideways turns (gently or hard, by how far it is pushed)
 const stick = { on: false, id: -1, x: 0, y: 0, cx: 0, cy: 0 };
 {
@@ -1874,6 +1875,9 @@ for (const b of document.querySelectorAll('#touch button')) {
 }
 
 function start() {
+  if (MOBILE && !document.fullscreenElement && document.documentElement.requestFullscreen) {      // phones that allow it: take the whole screen, sideways, so the browser's bars are out of the way
+    document.documentElement.requestFullscreen({ navigationUI: 'hide' }).then(() => screen.orientation && screen.orientation.lock && screen.orientation.lock('landscape')).catch(() => {});
+  }
   initAudio();
   if (ac && ac.state === 'suspended') ac.resume();
   reset();

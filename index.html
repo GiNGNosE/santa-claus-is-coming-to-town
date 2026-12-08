@@ -2,7 +2,15 @@
 <html lang="ja">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<link rel="manifest" href="./manifest.webmanifest">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Santa Town">
+<meta name="theme-color" content="#10123a">
+<link rel="apple-touch-icon" href="./icon-180.png">
+<link rel="icon" type="image/png" href="./icon-180.png">
 <title>Santa Claus is Coming to Town</title>
 <meta name="description" content="夜明けまでにプレゼントを配りきれ。ブラウザですぐ遊べるクリスマスのオープンワールド風ゲーム。">
 <meta property="og:type" content="website">
@@ -209,7 +217,7 @@
   #rank { margin: 22px 0 0; font: 400 14px/1.8 var(--serif); letter-spacing: .1em; color: var(--dim); }
 
   /* ---------- touch controls ---------- */
-  #touch { position: fixed; inset: 0; pointer-events: none; display: none; }
+  #touch { position: fixed; inset: 0 env(safe-area-inset-right, 0px) env(safe-area-inset-bottom, 0px) env(safe-area-inset-left, 0px); pointer-events: none; display: none; }      /* clear of the notch and the home bar */
   #touch.on { display: block; }
   body:not(.playing) #touch { display: none; }
   #touch button { position: absolute; pointer-events: auto; width: 78px; height: 78px; border-radius: 50%; padding: 0;
@@ -235,7 +243,10 @@
   body.mobile #hud #weapon { left: 50%; bottom: 12px; transform: translateX(-50%); }
   body.mobile #hud #hint { bottom: 30%; }
   body.mobile .keys { display: none; }
-  body.mobile .overlay { padding: 18px 26px; }
+  body.mobile .overlay { padding: 18px max(26px, env(safe-area-inset-right, 0px)) 18px max(26px, env(safe-area-inset-left, 0px)); }
+  body.mobile #hud { left: env(safe-area-inset-left, 0px); right: env(safe-area-inset-right, 0px); }
+  #a2hs { display: none; margin: 12px 0 0 6px; font: 700 12px/1.5 "Hiragino Sans", "Yu Gothic", var(--sans); letter-spacing: .04em; color: #fff; text-shadow: 0 1px 6px #000; }
+  #a2hs.on { display: block; }
   body.mobile .logo { font-size: clamp(34px, 15vh, 80px); }
   body.mobile .go { margin-top: 18px; }
   body.mobile .credit { font-size: 9px; }
@@ -1240,6 +1251,7 @@
       <dt><kbd>TAB</kbd></dt><dd>武器を切り替える</dd>
     </dl>
     <button class="go" id="start" disabled>LOADING</button>
+    <p id="a2hs">全画面で遊ぶには：共有ボタン →「ホーム画面に追加」→ できたアイコンから開く</p>
     <p class="credit">Voices &amp; sound effects generated with <a href="https://elevenlabs.io" target="_blank" rel="noopener">ElevenLabs</a> · 3D models by Sketchfab artists, CC-BY (<a href="./assets/models/SOURCES.txt" target="_blank" rel="noopener">credits</a>) · Music: “Up on a Housetop” and “Silent Night” by <a href="https://incompetech.com" target="_blank" rel="noopener">Kevin MacLeod</a>, CC BY 3.0</p>
   </div>
 </div>
@@ -1255,6 +1267,6 @@
 <div id="viewer"><img id="viewImg" alt="photo with Santa"><a id="viewSave" class="save" download="santa-photo.jpg">DOWNLOAD</a></div>
 
 <script type="importmap">{ "imports": { "three": "./vendor/three.module.js" } }</script>
-<script type="module" src="./game.js?v=75"></script>
+<script type="module" src="./game.js?v=76"></script>
 </body>
 </html>
