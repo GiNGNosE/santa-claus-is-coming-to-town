@@ -29,7 +29,6 @@ Radio, hip-hop station (radio_hip1-11.mp3): by vaitsez, from Pixabay (pixabay.co
   radio_hip10 (shown as "Present Drop") "Hip Hop - Hip-Hop Beat" - https://pixabay.com/music/alternative-hip-hop-hip-hop-hip-hop-beat-645011/
   radio_hip11 (shown as "Silent Night Shift") "Hip Hop - Hip-Hop Beat" - https://pixabay.com/music/alternative-hip-hop-hip-hop-hip-hop-beat-595812/
 
-Radio, song station (radio_song2.mp3): lyrics written for this game, music and vocals generated with ElevenLabs Music (elevenlabs.io).
 radio_song4.mp3 "No Milk No Cookies": made by the game's author with Google Lyria.
 
 Sports car engine (engine_v12.mp3): cut from "Lamborghini Aventador SVJ - engine and exhaust sound" by ePic eXhaust (YouTube), CC BY 3.0, via Wikimedia Commons - https://commons.wikimedia.org/wiki/File:Lamborghini_Aventador_SVJ_-_engine_and_exhaust_sound_(YouTube_zqv9zLtHsUM).opus (a 2.2 s stretch made into a loop)

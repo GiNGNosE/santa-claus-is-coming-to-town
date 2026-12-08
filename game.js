@@ -1512,7 +1512,7 @@ const SHOUTS_OWNER = [['o1', 'こらー！わしの車！'], ['o2', '泥棒ー�
 let ac = null, engGain = null, engSrc = null, eng12Src = null, engA = null, eng12 = null, sirenGain = null, heliGain = null, radio = null, radioGain = null;
 const SND = {};
 const VOICES = true;       // spoken lines (Japanese, generated with ElevenLabs); set to false for text only
-const BUILD = 59;            // bump when a sound file changes, so browsers do not play a stale copy
+const BUILD = 60;            // bump when a sound file changes, so browsers do not play a stale copy
 const SOUND_FILES = ['amb_town', 'amb_crowd', 'amb_birds', 'car_pass', 'door_open', 'door_close', 'engine', 'engine_v12', 'start', 'thump', 'horn', 'shot_pistol', 'shot_smg', 'shot_shotgun', 'shot_ak', 'rocket', 'crash', 'bodyhit', 'pickup', 'medkit', 'boom1', 'boom2', 'cannon', 'siren', 'heli', 'tick', 'rooster', 'sting', 'shutter', 'voice/n_ph', 'voice/cheese_a', 'voice/cheese_t', 'voice/cheese_g', 'voice/cheese_x', 'voice/cheese_y', 'voice/cheese_z', 'voice/pm13x', 'voice/pm13y', 'voice/pm13z', ...[1, 2, 3, 4, 5, 6, 7, 8].map((i) => 'voice/n_k' + i), 'voice/n_s21', 'voice/n_s22', 'voice/n_s23', 'voice/n_s24', ...[1, 2, 3, 4, 5, 6].map((i) => 'voice/n_q' + i), ...[1, 2, 3, 4, 5].map((i) => 'voice/n_r' + i), ...[1, 2, 3, 4, 5, 6, 7, 8].map((i) => 'voice/n_c' + i), ...Array.from({ length: 10 }, (_, i) => 'voice/mn' + (i + 1)),
   ...[1, 2, 3, 4, 5, 6].flatMap((i) => ['voice/v' + i + 'a', 'voice/v' + i + 'b']),
   ...Array.from({ length: 16 }, (_, i) => ['k', 'j', 'b'].map((v) => 'voice/t' + (i + 1) + v)).flat(), 'voice/p1', 'voice/p2', 'voice/p3', 'voice/p4', 'voice/p5', 'voice/p6', 'voice/p7', 'voice/p8', ...Array.from({ length: 9 }, (_, i) => 'voice/n_g' + (i + 1)), ...Array.from({ length: 20 }, (_, i) => 'voice/n_s' + (i + 1)),
@@ -1521,13 +1521,13 @@ const SOUND_FILES = ['amb_town', 'amb_crowd', 'amb_birds', 'car_pass', 'door_ope
   ...[1, 2, 3, 4, 5, 6, 7].flatMap((i) => ['a', 't', 'g'].map((t) => 'voice/sf' + i + t).concat(['x', 'y', 'z'].map((t) => 'voice/sm' + i + t))),
   ...[1, 2, 3, 4, 5].flatMap((i) => ['voice/e' + i + 'm', 'voice/e' + i + 'f']), 'voice/o1', 'voice/o2', 'voice/o3', 'voice/o4'];
 const STATIONS = [['SANTA MIC', ['radio_song5', 'radio_song6', 'radio_song7', 'radio_song8']],      // Japanese songs written for the game: the station the radio starts on
-  ['BLACKOUT 12.25', ['radio_rap1', 'radio_rap2', 'radio_rap3', 'radio_song4', 'radio_song2']],      // rap
+  ['BLACKOUT 12.25', ['radio_rap1', 'radio_rap2', 'radio_rap3', 'radio_song4']],      // rap
   ['North Pole FM', ['radio_king', 'radio_wish', 'radio_tree']], ['COAL 24.12 FM', ['radio_trap1', 'radio_trap2', 'radio_trap3', 'radio_trap4', 'radio_trap5', 'radio_trap6']],
   ['RUDOLPH 808', ['radio_hip1', 'radio_hip2', 'radio_hip3', 'radio_hip4', 'radio_hip5', 'radio_hip6', 'radio_hip7', 'radio_hip8', 'radio_hip9', 'radio_hip10', 'radio_hip11']]];      // one station per genre; R (or the radio button) changes it
 let station = 0, RADIO = STATIONS[0][1];
 const RADIO_INFO = { radio_king: 'Good King Wenceslas — Airmen of Note', radio_wish: 'We Wish You a Merry Christmas — USAF Band of Mid-America', radio_tree: 'O Christmas Tree — Airmen of Note',
   radio_trap1: 'Chimney Drop', radio_trap2: 'Sleigh Got Totaled', radio_trap3: 'Naughty List', radio_trap4: 'No Reindeer', radio_trap5: 'Coal Season', radio_trap6: 'Midnight Delivery',
-  radio_song2: 'Naughty List', radio_song5: '午前4時のサンタクロース', radio_song6: 'トナカイなしのクリスマスイブ', radio_song7: '助手席のサンタ', radio_song8: '来年までのおやすみ', radio_rap1: 'Strictly Uncontrolled', radio_rap2: 'Midnight Payload', radio_rap3: 'Carbon Fiber Crown', radio_song4: 'No Milk No Cookies', radio_hip1: 'V12 Sleigh', radio_hip2: 'Blue Christmas Eve', radio_hip3: 'List Checked Twice', radio_hip4: 'Red Suit Black Mask', radio_hip5: 'Chimney Flow', radio_hip6: 'Milk & Cookies', radio_hip7: 'Turbo Rudolph', radio_hip8: 'Black Ice', radio_hip9: 'No Brakes on 24th', radio_hip10: 'Present Drop', radio_hip11: 'Silent Night Shift' };      // the trap station's titles are the game's own; the real ones are in assets/audio/SOURCES.txt
+  radio_song5: '午前4時のサンタクロース', radio_song6: 'トナカイなしのクリスマスイブ', radio_song7: '助手席のサンタ', radio_song8: '来年までのおやすみ', radio_rap1: 'Strictly Uncontrolled', radio_rap2: 'Midnight Payload', radio_rap3: 'Carbon Fiber Crown', radio_song4: 'No Milk No Cookies', radio_hip1: 'V12 Sleigh', radio_hip2: 'Blue Christmas Eve', radio_hip3: 'List Checked Twice', radio_hip4: 'Red Suit Black Mask', radio_hip5: 'Chimney Flow', radio_hip6: 'Milk & Cookies', radio_hip7: 'Turbo Rudolph', radio_hip8: 'Black Ice', radio_hip9: 'No Brakes on 24th', radio_hip10: 'Present Drop', radio_hip11: 'Silent Night Shift' };      // the trap station's titles are the game's own; the real ones are in assets/audio/SOURCES.txt
 let radioCard = 0;
 function showRadio() {
   $('track').textContent = RADIO_INFO[RADIO[radioIx]];
@@ -1915,6 +1915,15 @@ function chickenTalk() {
   if (!chickenSpot || game.mode !== 'play' || game.clock < chickenNext || usedLines.has('kfc')) return;
   chickenNext = game.clock + 1;
   if (voiceBusy() || santaTalking() || wantedLevel() >= 2 || Math.hypot(chickenSpot.x - player.x, chickenSpot.z - player.z) > 20) return;
+  if (Math.random() < 0.5) {                 // a child and its mother
+    const len = vox('kfc2k', 1.5, 1.04, true);
+    if (!len) return;
+    const l2 = VOX.idx.kfc2t ? VOX.idx.kfc2t[2] : 3.5;
+    usedLines.add('kfc'); voiceUntil = ac.currentTime + len + 0.35 + l2 + 0.3;
+    toast('「お母さん、チキン食べたい！」', 'say');
+    setTimeout(() => { if (game.mode === 'play' && vox('kfc2t', 1.5, 1, true)) toast('「ダメ！帰ったらもう晩御飯用意してあるんだから」', 'say'); }, (len + 0.35) * 1000);
+    return;
+  }
   const len = vox(Math.random() < 0.5 ? 'kfc1a' : 'kfc1y', 1.5, 1, true);
   if (!len) return;
   usedLines.add('kfc'); voiceUntil = ac.currentTime + len + 0.3;
