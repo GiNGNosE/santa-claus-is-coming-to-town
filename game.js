@@ -13,6 +13,11 @@ import { clone as cloneSkinned } from './vendor/jsm/utils/SkeletonUtils.js';
 const N = 5, BLOCK = 40, ROAD = 14, PITCH = BLOCK + ROAD;
 const HALF = (N * PITCH + ROAD) / 2;          // half size of the town
 const START_TIME = 80, THROW_RANGE = 24;
+const GOAL = 20;                       // the mission: this many presents before dawn
+// what the player has chosen in the settings (kept between visits)
+const SET = { master: 0.8, music: 0.7, voice: 1, sfx: 0.8, subs: true };
+try { Object.assign(SET, JSON.parse(localStorage.getItem('santaSet') || '{}')); } catch (e) {}
+const mix = {};                        // the mixing desk: sfx, voice and radio each through their own fader, then the master
 const rand = (a, b) => a + Math.random() * (b - a);
 const pick = (a) => a[Math.floor(Math.random() * a.length)];
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
@@ -1399,6 +1404,7 @@ function reset() {
   newRunVoices();
   endDawn();
   $('alarm').classList.remove('on'); game.tickSec = -1; game.lateSaid = false;
+  game.free = false; game.won = false; document.body.classList.remove('free');
   for (const v of victims) scene.remove(v.fig);
   victims.length = 0;
   if (game.bust) { scene.remove(game.bust.cop); game.bust = null; }
@@ -1488,11 +1494,19 @@ function showRadio() {
   radioCard = setTimeout(() => $('radio').classList.remove('on'), 5200);
 }
 let radioIx = Math.floor(Math.random() * RADIO.length);
+function applySet() {
+  if (mix.master) { mix.master.gain.value = SET.master; mix.music.gain.value = SET.music; mix.voice.gain.value = SET.voice; mix.sfx.gain.value = SET.sfx; }
+  document.body.classList.toggle('nosubs', !SET.subs);
+  try { localStorage.setItem('santaSet', JSON.stringify(SET)); } catch (e) {}
+}
 function initAudio() {
   if (ac) return;
   try {
     ac = new (window.AudioContext || window.webkitAudioContext)();
-    const bus = () => { const g = ac.createGain(); g.gain.value = 0; g.connect(ac.destination); return g; };
+    mix.master = ac.createGain(); mix.master.connect(ac.destination);
+    for (const k of ['sfx', 'voice', 'music']) { mix[k] = ac.createGain(); mix[k].connect(mix.master); }
+    applySet();
+    const bus = () => { const g = ac.createGain(); g.gain.value = 0; g.connect(mix.sfx); return g; };
     engGain = bus(); sirenGain = bus(); heliGain = bus();
     Promise.all(SOUND_FILES.filter((n) => VOICES || !n.startsWith('voice/')).map((n) => fetch('./assets/audio/' + n + '.mp3?v=' + BUILD).then((r) => r.arrayBuffer()).then((b) => ac.decodeAudioData(b)).then((buf) => { SND[n] = buf; }))).then(() => {
       for (const [n, g] of [['engine', engGain], ['siren', sirenGain], ['heli', heliGain]]) {      // the three sounds that run continuously
@@ -1507,7 +1521,7 @@ function initAudio() {
     radio.addEventListener('ended', () => { radioIx = (radioIx + 1) % RADIO.length; radio.src = './assets/audio/' + RADIO[radioIx] + '.mp3'; radio.play().catch(() => {}); showRadio(); });
     const hp = ac.createBiquadFilter(), lp = ac.createBiquadFilter();
     hp.type = 'highpass'; hp.frequency.value = 170; lp.type = 'lowpass'; lp.frequency.value = 4600;
-    radioGain = bus();
+    radioGain = bus(); radioGain.disconnect(); radioGain.connect(mix.music);
     ac.createMediaElementSource(radio).connect(hp).connect(lp).connect(radioGain);
   } catch (e) { ac = null; }
 }
@@ -1515,7 +1529,7 @@ function play(name, vol = 1, rate = 1) {
   if (!ac || !SND[name] || vol <= 0.01) return;
   const src = ac.createBufferSource(), g = ac.createGain();
   src.buffer = SND[name]; src.playbackRate.value = rate; g.gain.value = vol;
-  src.connect(g).connect(ac.destination);
+  src.connect(g).connect(mix.sfx);
   src.start();
 }
 const farVol = (x, z, reach) => clamp(1 - Math.hypot(x - player.x, z - player.z) / reach, 0, 1);
@@ -1584,7 +1598,7 @@ function speak(line, muffled, vol = 1, rate0 = 0) {
   src.buffer = buf; src.playbackRate.value = rate; g.gain.value = vol * (muffled ? 1.6 : 1.1);
   voiceTake(buf, rate);
   if (muffled) { const lp = ac.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 1100; src.connect(lp).connect(g); } else src.connect(g);
-  g.connect(ac.destination);
+  g.connect(mix.voice);
   src.start();
   return buf.duration / rate;
 }
@@ -1601,7 +1615,7 @@ function cry(q) {
   const src = ac.createBufferSource(), g = ac.createGain();
   voiceTake(buf, v.rate);
   src.buffer = buf; src.playbackRate.value = v.rate; g.gain.value = 1.7 * vol;
-  src.connect(g).connect(ac.destination); src.start();
+  src.connect(g).connect(mix.voice); src.start();
 }
 // Santa himself: grunts when hit (no subtitle) and, now and then, a remark about how the night is going
 const SANTA_RATE = 0.94;            // played a touch slow, for a lower voice
@@ -1624,7 +1638,7 @@ function santaSound(file, vol) {
   if (!VOICES || !ac || !buf) return 0;
   const src = ac.createBufferSource(), g = ac.createGain();
   src.buffer = buf; src.playbackRate.value = SANTA_RATE; g.gain.value = vol;
-  src.connect(g).connect(ac.destination); src.start();
+  src.connect(g).connect(mix.voice); src.start();
   return buf.duration / SANTA_RATE;
 }
 function grunt(n) {                 // 1-6 pain, 7-8 effort, 9 dying
@@ -1688,7 +1702,7 @@ function megaphone() {
     if (!megaCurve) { megaCurve = new Float32Array(512); for (let i = 0; i < 512; i++) megaCurve[i] = Math.tanh((i / 255.5 - 1) * 4.5); }
     ws.curve = megaCurve;
     src.buffer = buf; g.gain.value = 0.8 * Math.max(0.4, farVol(from.x, from.z, 90));
-    src.connect(hp).connect(pk).connect(ws).connect(lp).connect(g).connect(ac.destination); src.start();
+    src.connect(hp).connect(pk).connect(ws).connect(lp).connect(g).connect(mix.voice); src.start();
     voiceTake(buf, 1); len = buf.duration;
   }
   if (ans && Math.random() < 0.65 * CHATTY && once('p' + ans)) santaReply('n_p' + ans, SANTA_P[ans - 1], len * 1000 + 300);
@@ -1704,7 +1718,7 @@ function pedLine(q, file, text, tag) {
   if (!VOICES || !ac || !buf) return 1.2 + text.length * 0.09;
   const src = ac.createBufferSource(), g = ac.createGain();
   src.buffer = buf; g.gain.value = 1.5 * Math.max(0.35, farVol(q.x, q.z, 45));
-  src.connect(g).connect(ac.destination); src.start();
+  src.connect(g).connect(mix.voice); src.start();
   return buf.duration;
 }
 function convo() {
@@ -1802,7 +1816,7 @@ function updatePhoto(dt) {
       const tag = (q.voice && q.voice.tag) || 'a', buf = SND['voice/cheese_' + tag];
       toast('「はい、チーズ！」', 'say');
       ph.tC = 1.2;
-      if (VOICES && ac && buf) { const src = ac.createBufferSource(), g = ac.createGain(); src.buffer = buf; g.gain.value = 1.5; src.connect(g).connect(ac.destination); src.start(); ph.tC = buf.duration; }
+      if (VOICES && ac && buf) { const src = ac.createBufferSource(), g = ac.createGain(); src.buffer = buf; g.gain.value = 1.5; src.connect(g).connect(mix.voice); src.start(); ph.tC = buf.duration; }
       // the phone, held out at arm's length
       const wb = q.fig.userData.bone && (q.fig.userData.bone.WristL || q.fig.userData.bone.LowerArmL);      // the hand that goes up
       if (wb) {
@@ -1846,7 +1860,7 @@ function chat(q) {
   const src = ac.createBufferSource(), g = ac.createGain();
   voiceTake(buf, v.rate);
   src.buffer = buf; src.playbackRate.value = v.rate; g.gain.value = 1.5;
-  src.connect(g).connect(ac.destination); src.start();
+  src.connect(g).connect(mix.voice); src.start();
 }
 // a side view of each gun, rendered once from its model, for the weapon display
 const gunIcons = {};
@@ -2261,7 +2275,7 @@ function updateClimb(dt) {
 }
 function delivered(h) {
   h.done = true;
-  const gold = game.gold, base = Math.max(7, 14 - Math.floor(game.score / 3));   // the bonus shrinks as the night goes on
+  const gold = game.gold, base = Math.max(9, 14 - Math.floor(game.score / 4));   // the bonus shrinks as the night goes on
   const bonus = gold ? base * 2 : base;
   game.score += gold ? 2 : 1;
   game.time += bonus;
@@ -2276,6 +2290,7 @@ function delivered(h) {
   p.rotation.y = rand(0, 3);
   dropped.push(p);
   pickTarget();
+  if (!game.free && !game.won && game.score >= GOAL) missionDone();
 }
 
 // ---------- input ----------
@@ -2286,7 +2301,7 @@ addEventListener('keydown', (e) => {
   else if (e.code === 'Tab') { e.preventDefault(); if (!e.repeat) nextWeapon(); }
   else if (e.code === 'Space' && !introOpen()) { e.preventDefault(); if (!e.repeat && game.mode === 'play') throwPresent(); }
   else if (introOpen()) { if ((e.code === 'Enter' || e.code === 'Space') && !e.repeat) { e.preventDefault(); introTap(); } }
-  else if (e.code === 'Enter' && game.mode !== 'play') begin();
+  else if (e.code === 'Enter' && game.mode !== 'play' && $('menu').classList.contains('hidden')) begin();
 });
 addEventListener('keyup', (e) => { if (KEYMAP[e.code]) keys[KEYMAP[e.code]] = false; });
 addEventListener('blur', () => { for (const k in keys) keys[k] = false; });
@@ -2342,7 +2357,45 @@ function start() {
   document.body.classList.add('playing');
   $('title').classList.add('hidden');
   $('over').classList.add('hidden');
+  closeMenu();
+  clearTimeout(start.brief); start.brief = setTimeout(() => { if (game.mode === 'play' && !game.free) toast('MISSION — 夜明けまでにプレゼントを ' + GOAL + ' 個届けろ'); }, 700);
 }
+// ---------- settings ----------
+function openMenu() {
+  if (introOpen() || game.mode === 'dawn') return;
+  game.paused = game.mode === 'play';
+  for (const k of ['master', 'music', 'voice', 'sfx']) $('set_' + k).value = Math.round(SET[k] * 100);
+  $('set_subs').checked = SET.subs;
+  $('menu').classList.toggle('ingame', game.mode === 'play');
+  $('menu').classList.remove('hidden');
+  if (game.paused && ac) ac.suspend();
+}
+function closeMenu() {
+  if ($('menu').classList.contains('hidden')) return;
+  $('menu').classList.add('hidden');
+  game.paused = false;
+  if (ac && ac.state === 'suspended' && game.mode !== 'title') ac.resume();
+}
+function toTitle() {
+  closeMenu();
+  reset();
+  game.mode = 'title';
+  document.body.classList.remove('playing');
+  $('over').classList.add('hidden'); $('title').classList.remove('hidden');
+  if (engGain) engGain.gain.value = 0;
+  music(true, true);
+}
+for (const k of ['master', 'music', 'voice', 'sfx']) $('set_' + k).addEventListener('input', (e) => { SET[k] = e.target.value / 100; applySet(); });
+$('set_subs').addEventListener('change', (e) => { SET.subs = e.target.checked; applySet(); });
+$('gear').addEventListener('click', () => ($('menu').classList.contains('hidden') ? openMenu() : closeMenu()));
+$('menuResume').addEventListener('click', closeMenu);
+$('menuRetry').addEventListener('click', () => { closeMenu(); start(); });
+$('menuTitle').addEventListener('click', toTitle);
+$('overTitleBtn').addEventListener('click', toTitle);
+$('cont').addEventListener('click', freeRoam);
+$('menuFull').addEventListener('click', () => { if (document.fullscreenElement) document.exitFullscreen(); else if (document.documentElement.requestFullscreen) document.documentElement.requestFullscreen({ navigationUI: 'hide' }).catch(() => {}); });
+addEventListener('keydown', (e) => { if ((e.code === 'Escape' || e.code === 'KeyP') && !e.repeat) ($('menu').classList.contains('hidden') ? openMenu() : closeMenu()); });
+applySet();
 // ---------- enemies ----------
 const police = [];        // every patrol car spawned this run (c.police is false once Santa has stolen it)
 let bustT = 0, safeT = 0, sirenT = 0;
@@ -3410,12 +3463,29 @@ sunGlow.scale.setScalar(330); sunGlow.visible = false;
 scene.add(sunGlow);
 const NIGHT = { hemi: hemi.color.clone(), hemiI: hemi.intensity, moon: moonLight.color.clone(), moonI: moonLight.intensity, fog: scene.fog.color.clone(), exp: renderer.toneMappingExposure };
 const DAY = { hemi: new THREE.Color(0xffd2b4), hemiI: 2.2, moon: new THREE.Color(0xffb070), moonI: 2.8, fog: new THREE.Color(0xd08e7c), exp: 1.4 };
+// all the presents are out: fireworks over the town, and the sun comes up on a job done
+function missionDone() {
+  game.won = true;
+  for (let k = 0; k < 9; k++) setTimeout(() => fireworks(player.x + rand(-22, 22), rand(12, 22), player.z + rand(-22, 22)), 200 + k * 260);
+  setTimeout(() => { if (game.mode === 'play' && game.won) startDawn(); }, 1500);
+}
+// after MISSION COMPLETED: the morning after, no clock, the town to wander about in
+function freeRoam() {
+  game.free = true; game.mode = 'play'; game.dawn = null; game.time = 599; game.crime = 0;
+  endSlow();
+  hemi.color.copy(DAY.hemi); hemi.intensity = DAY.hemiI; moonLight.color.copy(DAY.moon); moonLight.intensity = DAY.moonI; scene.fog.color.copy(DAY.fog); renderer.toneMappingExposure = DAY.exp;
+  dawnSky.material.opacity = 1; if (scene.userData.stars) scene.userData.stars.material.opacity = 0;
+  document.body.classList.add('playing', 'free');
+  $('over').classList.add('hidden');
+  music(false);
+  toast('夜が明けた — 好きに歩き回れ');
+}
 function startDawn() {
   game.mode = 'dawn';
   game.dawn = { t: 0, shown: false, pos: camera.position.clone(), at: new THREE.Vector3(player.x, player.y + 1.5, player.z) };
   if (engGain) engGain.gain.value = 0;
   $('alarm').classList.remove('on');
-  startSlow('dawn', 'DAWN');
+  startSlow('dawn', game.won ? 'MISSION COMPLETED' : 'DAWN');
   dawnSky.visible = sunDisc.visible = sunGlow.visible = true;
 }
 function endDawn() {                  // back to night for the next run
@@ -3456,8 +3526,11 @@ function finish(arrested) {
   $('over').classList.toggle('dawn', !arrested);
   if (engGain) engGain.gain.value = 0;
   const s = game.score;
-  $('big').textContent = s;
-  $('overTitle').textContent = arrested === 'burned' || arrested === 'shot' ? 'WASTED' : arrested ? 'BUSTED' : 'DAWN';
+  const won = !arrested && game.won && !game.free;
+  $('big').textContent = s + ' / ' + GOAL;
+  $('overTitle').textContent = arrested === 'burned' || arrested === 'shot' ? 'WASTED' : arrested ? 'BUSTED' : won ? 'MISSION COMPLETED' : 'MISSION FAILED';
+  $('over').classList.toggle('won', won);
+  $('overSub').textContent = won ? '夜明けまでに全部届けた' : arrested ? '' : '夜が明けた — あと ' + Math.max(0, GOAL - s) + ' 個';
   $('busted').classList.remove('on');          // the stamp gives way to the end screen
   document.body.classList.remove('playing');
   $('over').classList.remove('hidden');
@@ -3509,7 +3582,7 @@ const menuMusic = new Audio('./assets/audio/housetop.mp3');
 menuMusic.loop = true; menuMusic.volume = 0; menuMusic.preload = 'auto';
 let musicTarget = 0;
 setInterval(() => {                    // gentle fades in and out
-  menuMusic.volume = clamp(menuMusic.volume + clamp(musicTarget - menuMusic.volume, -0.04, 0.04), 0, 1);
+  menuMusic.volume = clamp(menuMusic.volume + clamp(musicTarget * SET.master * SET.music - menuMusic.volume, -0.04, 0.04), 0, 1);
   if (musicTarget === 0 && menuMusic.volume < 0.01 && !menuMusic.paused) menuMusic.pause();
 }, 60);
 let musicTrack = 'housetop';             // 'housetop' for the title and the dawn, 'sad' ("Silent Night") when the night ends badly
@@ -3617,10 +3690,11 @@ function update(dt) {
     if (t >= 1) { scene.remove(f.mesh); flying.splice(i, 1); if (playing) delivered(f.house); }
   }
 
-  if (playing) {
+  if (playing && !game.free) {
     game.time -= dt;
-    if (game.time <= 0) { game.time = 0; startDawn(); }
+    if (game.time <= 0 && !game.won) { game.time = 0; startDawn(); }
   }
+  if (game.free) { game.time = 599; dawnSky.position.copy(camera.position); }
 
   // camera
   const kc = 1 - Math.exp(-14 * dt);
@@ -3745,7 +3819,7 @@ function update(dt) {
   }
   const tm = $('time');
   const sec = Math.ceil(game.time);
-  tm.textContent = Math.floor(sec / 60) + ':' + String(sec % 60).padStart(2, '0');
+  tm.textContent = game.free ? 'FREE' : Math.floor(sec / 60) + ':' + String(sec % 60).padStart(2, '0');
   const crit = game.mode === 'play' && game.time <= 10;
   tm.classList.toggle('low', game.time < 15); tm.classList.toggle('crit', crit);
   $('alarm').classList.toggle('on', crit);
@@ -3757,7 +3831,7 @@ function update(dt) {
     }
   } else { game.tickSec = -1; if (game.time > 14) game.lateSaid = false; }
   if (player.car && player.car.fuse > 0 && !player.car.warned) { player.car.warned = true; santaSays('fire', 0.7); }
-  $('score').textContent = String(game.score).padStart(2, '0');
+  $('score').innerHTML = String(game.score).padStart(2, '0') + '<i>/' + GOAL + '</i>';
   const lv = String(wantedLevel()), st = $('stars');
   if (st.dataset.lv !== lv) { st.dataset.lv = lv; st.innerHTML = [0, 1, 2, 3, 4].map((i) => '<span' + (i < +lv ? ' class="on"' : '') + '>★</span>').join(''); }
 }
@@ -3790,7 +3864,7 @@ function startSlow(kind, word) {
   document.body.classList.remove('fx-wasted', 'fx-busted');
   if (kind !== 'dawn') { document.body.classList.add('fx-' + kind); play('sting', 0.9); }
   const st = $('busted');
-  st.classList.remove('on'); st.classList.toggle('dawn', kind === 'dawn'); st.textContent = word;
+  st.classList.remove('on'); st.classList.toggle('dawn', kind === 'dawn'); st.classList.toggle('long', word.length > 8); st.textContent = word;
   clearTimeout(startSlow.timer);
   startSlow.timer = setTimeout(() => { if (game.slowmo) st.classList.add('on'); }, 520);
 }
@@ -3809,7 +3883,7 @@ function frame(now) {
   if (raw < 0.2) slowFor = raw > 0.034 ? slowFor + raw : Math.max(0, slowFor - raw);
   if (fancy && slowFor > 3) { fancy = false; moonLight.castShadow = false; renderer.setPixelRatio(1); resize(); }
   game.realDt = dt;
-  if (!window.__pause && !(MOBILE && innerHeight > innerWidth && game.mode === 'play')) update(dt * slowScale(dt));      // debugging: freeze the world for a screenshot
+  if (!window.__pause && !game.paused && !(MOBILE && innerHeight > innerWidth && game.mode === 'play')) update(dt * slowScale(dt));      // debugging: freeze the world for a screenshot
   draw();
   requestAnimationFrame(frame);
 }
@@ -3818,4 +3892,4 @@ requestAnimationFrame(frame);
 // for debugging in the console
 $('start').disabled = false;
 $('start').textContent = 'START';
-window.__g = { roofs, pumps, caches, colliders, makeFigure, figures, santa, STOUT_POSE, album, snapPhoto, startPhoto, startDawn, hurt, busted, gunModel, makeCar, held, medkits, MODELS, rockets, draw, isFancy: () => fancy, peds, addDamage, pickups, tracers, WEAPONS, game, player, cars, houses, victims, police, keys, use, throwPresent, start, update, renderer, scene, camera };
+window.__g = { freeRoam, missionDone, delivered, openMenu, roofs, pumps, caches, colliders, makeFigure, figures, santa, STOUT_POSE, album, snapPhoto, startPhoto, startDawn, hurt, busted, gunModel, makeCar, held, medkits, MODELS, rockets, draw, isFancy: () => fancy, peds, addDamage, pickups, tracers, WEAPONS, game, player, cars, houses, victims, police, keys, use, throwPresent, start, update, renderer, scene, camera };
