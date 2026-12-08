@@ -3028,6 +3028,7 @@ function begin() {
   introN = 0;
   introT = setTimeout(introStep, INTRO_GAP[0] * 1000);
 }
+try { if (!localStorage.getItem('santaIntro') || /[?&]intro\b/.test(location.search)) for (let n = 1; n <= 4; n++) new Image().src = './assets/comic/p' + n + '.jpg'; } catch (e) {}      // have the panels ready before START is pressed
 $('intro').addEventListener('click', (e) => { if (e.target.id !== 'introSkip' && e.target.id !== 'introGo' && introN < 5) introStep(); });
 $('introSkip').addEventListener('click', introDone);
 $('introGo').addEventListener('click', introDone);
