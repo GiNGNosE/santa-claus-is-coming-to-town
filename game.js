@@ -1512,7 +1512,7 @@ const SHOUTS_OWNER = [['o1', 'こらー！わしの車！'], ['o2', '泥棒ー�
 let ac = null, engGain = null, engSrc = null, eng12Src = null, engA = null, eng12 = null, sirenGain = null, heliGain = null, radio = null, radioGain = null;
 const SND = {};
 const VOICES = true;       // spoken lines (Japanese, generated with ElevenLabs); set to false for text only
-const BUILD = 66;            // bump when a sound file changes, so browsers do not play a stale copy
+const BUILD = 67;            // bump when a sound file changes, so browsers do not play a stale copy
 const SOUND_FILES = ['amb_town', 'amb_crowd', 'amb_birds', 'car_pass', 'door_open', 'door_close', 'engine', 'engine_v12', 'start', 'thump', 'horn', 'shot_pistol', 'shot_smg', 'shot_shotgun', 'shot_ak', 'rocket', 'crash', 'bodyhit', 'pickup', 'medkit', 'boom1', 'boom2', 'cannon', 'siren', 'heli', 'tick', 'rooster', 'sting', 'shutter', 'voice/n_ph', 'voice/cheese_a', 'voice/cheese_t', 'voice/cheese_g', 'voice/cheese_x', 'voice/cheese_y', 'voice/cheese_z', 'voice/pm13x', 'voice/pm13y', 'voice/pm13z', ...[1, 2, 3, 4, 5, 6, 7, 8].map((i) => 'voice/n_k' + i), 'voice/n_s21', 'voice/n_s22', 'voice/n_s23', 'voice/n_s24', ...[1, 2, 3, 4, 5, 6].map((i) => 'voice/n_q' + i), ...[1, 2, 3, 4, 5].map((i) => 'voice/n_r' + i), ...[1, 2, 3, 4, 5, 6, 7, 8].map((i) => 'voice/n_c' + i), ...Array.from({ length: 10 }, (_, i) => 'voice/mn' + (i + 1)), ...[1, 2, 3, 4, 5, 6, 7, 8, 9].flatMap((i) => ['voice/m' + i, 'voice/n_p' + i]),
   ...[1, 2, 3, 4, 5, 6].flatMap((i) => ['voice/v' + i + 'a', 'voice/v' + i + 'b']),
   ...Array.from({ length: 16 }, (_, i) => ['k', 'j', 'b'].map((v) => 'voice/t' + (i + 1) + v)).flat(), 'voice/p1', 'voice/p2', 'voice/p3', 'voice/p4', 'voice/p5', 'voice/p6', 'voice/p7', 'voice/p8', ...Array.from({ length: 9 }, (_, i) => 'voice/n_g' + (i + 1)), ...Array.from({ length: 20 }, (_, i) => 'voice/n_s' + (i + 1)),
@@ -1679,9 +1679,25 @@ const CHATTY = 1.2;                   // how talkative everybody is: 1 was the e
 const runRoll = { indoor: false, kid: false, fast: false };      // decided at the start of each game: whether these once-a-night moments happen at all
 const usedLines = new Set();        // every line already heard in this run: nothing is said twice
 const once = (id) => (usedLines.has(id) ? false : (usedLines.add(id), true));
-const DEAD = { pf: [17], pm: [8, 9, 10, 11, 15, 18, 21], mf: [3], mm: [3] };      // lines taken out of the game
+const DEAD = { pf: [17], pm: [8, 9, 10, 11, 15, 18, 21], mf: [3, 6], mm: [3], v: [10, 13, 14, 15, 16] };      // lines taken out of the game
+// the lines marked as the best ones on the listening page: still once a night each, but they come up ahead of the rest about three times as readily
+const FAV = new Set(["s_steal3", "s_hitCop5", "s_shot1", "s_start1", "s_start2", "s_start4", "s_done4", "s_done5", "s_done7", "s_done9", "s_done10", "s_done11", "s_done12", "s_done13", "s_half2", "s_almost1", "s_roof1", "s_list2", "s_high1", "s_steal6", "s_steal7", "s_steal8", "s_hitCar1", "s_hitCar2", "s_hitCar3", "s_hitCar6", "s_hitCar7", "s_hitCop1", "s_hitCop2", "s_hitCop3", "s_hitCop4", "s_cops1", "s_cops3", "s_cops5", "s_cops6", "s_list3", "s_shot4", "s_gun3", "s_gun4", "s_rpg1", "s_rpg2", "s_rpg4", "s_kill1", "s_kill3", "s_kill5", "s_kill6", "s_kill7", "s_kill8", "s_kill9", "s_kill10", "s_boom1", "s_boom3", "s_boom4", "s_pump1", "s_ran1", "s_ran2", "s_ran3", "s_list1", "s_hunt2", "s_hunt3", "s_hunt4", "s_hunt5", "s_hunt6", "s_found1", "s_found2", "s_found3", "s_found4", "s_found5", "s_flee1", "s_flee2", "s_flee3", "s_rev1", "s_rev2", "s_turbo1", "s_turbo2", "s_revin1", "s_revin2", "s_revin3", "s_turbo3", "s_revcop1", "s_revcop2", "s_revout1", "s_revboom1", "s_vest1", "s_revsee1", "n_s9", "n_s19", "n_s3", "n_s24", "n_k1", "n_k3", "n_k5", "n_s14", "n_s15", "n_s12", "n_s13", "n_s4", "n_s5", "n_s6", "n_s16", "n_s17", "n_s18", "n_q1", "n_q2", "n_q5", "n_q6", "n_r2", "n_r3", "s_dopa", "s_gaki", "s_morning4", "t14k", "t16k", "intro_cry", "p1", "p3", "p6", "p7", "p8", "in4", "a3", "a4", "a5", "pf23", "pm22", "pm23", "e3m", "e4m", "e5m", "o1", "o2", "o4", "mf1", "mf2", "mf4", "mf5", "mf7", "mf8", "mf9", "mf10", "mf11", "mf12", "mm1", "mm2", "mm4", "mm5", "mm6", "mm7", "mm8", "mm9", "mm10", "mm11", "mm12", "v4a", "v5a", "v20a", "m1", "m2", "m6", "m7", "m8", "m9", "n_p1", "n_p2", "n_p4", "n_p6", "n_p7", "n_p8", "n_p9", "mo1", "mo3", "mo4", "mo5", "mo7", "mp2", "mp3", "mp4", "mp5", "kfc1a", "kfc2k"]);
+const favKey = (name) => Math.random() ** (FAV.has(name) ? 1 / 3 : 1);      // weighted shuffle: sort ascending by this, take from the end
+const favShuffle = (arr, nameOf) => arr.map((v) => [favKey(nameOf(v)), v]).sort((a, b) => a[0] - b[0]).map((e) => e[1]);
+function drawName(key, i) {
+  try {
+    if (key.startsWith('s2_')) return SANTA2[key.slice(3)][i - 1][0];
+    if (key === 'santa_r') return 'n_r' + i;
+    if (key.startsWith('santa_')) { const n = SANTA[key.slice(6)][i - 1][0]; return typeof n === 'string' ? 'n_' + n : 'n_s' + n; }
+    if (key === 'thanks') return 't' + i + 'k';
+    if (key === 'parents') return PARENTS[i - 1][0];
+    if (key === 'indoor') return INDOOR[i - 1][0];
+    if (key === 'morning') return MORNING[i - 1][0];
+  } catch (e) {}
+  return key + i;
+}
 function draw1(key, n) {            // numbers 1..n in shuffled order, each once per run; 0 when they are all used
-  const b = (bags[key] ??= Array.from({ length: n }, (_, i) => i + 1).filter((i) => !(DEAD[key] || []).includes(i)).sort(() => Math.random() - 0.5));
+  const b = (bags[key] ??= favShuffle(Array.from({ length: n }, (_, i) => i + 1).filter((i) => !(DEAD[key] || []).includes(i)), (i) => drawName(key, i)));
   return b.length ? b.pop() : 0;
 }
 function newRunVoices() { usedLines.clear(); for (const k in bags) delete bags[k]; megaBag = null; convoBag = null; chickenNext = 8; megaNext = 0; convoNext = 0; mutterNext = 0; mornNext = 0; indoorNext = 12; adNext = 0; heaveNext = 0; fastT = 0;
@@ -1700,8 +1716,8 @@ function thanks() {
   else if (roll < 0.3 * CHATTY + 0.25) { const q = draw1('santa_r', SANTA_R.length); if (q) santaReply('n_r' + q, SANTA_R[q - 1], len * 1000 + 350); }      // Santa plays it cool
 }
 const TALK = {
-  first: [['a1', 'え、何の音？', 'f'], ['a2', 'ねえ、今の聞こえた？', 'f'], ['a3', '何か落ちてきた？', 'k'], ['a4', '屋根で何か音がしたぞ', 'm'], ['a5', 'ドスンって言ったよね？', 'f'], ['a6', '何が起きたの？', 'k']],
-  more: [['b1', '雪が落ちただけじゃない？', 'm'], ['b2', 'いや、歩いてる音がする', 'f'], ['b3', '猫にしては重すぎるよ', 'f'], ['b4', 'まさか泥棒じゃないよね', 'f'], ['b5', 'サンタさんかな！', 'k'],
+  first: [['a1', 'え、今の何の音？', 'f'], ['a2', 'ねえ、今の聞こえた？', 'f'], ['a3', '何か落ちてきた？', 'k'], ['a4', '屋根で何か音がしたぞ', 'm'], ['a5', 'ドスンって言ったよね？', 'f'], ['a6', '何が起きたの？', 'k']],
+  more: [['b1', '雪が落ちただけじゃない？', 'm'], ['b2', 'いや、歩いてる音がする', 'f'], ['b4', 'まさか泥棒じゃないよね', 'f'], ['b5', 'サンタさんかな！', 'k'],
     ['b7', '煙突のほうから聞こえる', 'm'], ['b8', 'テレビ消して。静かに', 'f'], ['b9', '気味が悪いな', 'm'],
     ['b12', '天井がミシミシ言ってる', 'm'], ['b13', '去年、屋根を直したばかりなのに', 'm'], ['b14', '警察、呼んだほうがいい？', 'f'], ['b15', '大げさだよ。まだ何も', 'm'],
     ['b16', 'ほら、また動いた', 'f'], ['b17', '絶対に誰かいるって', 'f'], ['b18', '窓の鍵、全部閉めた？', 'm'], ['b19', 'ケーキ食べてる場合じゃないって', 'f'],
@@ -1801,7 +1817,7 @@ function heave() {                   // climbing: once in a while a word of effo
   if (game.clock < heaveNext || game.clock < gruntQuiet || lineOn() || Math.random() > 0.15) return;
   heaveIx ^= 1;
   if (!once('heave' + heaveIx)) return;                       // the two take turns: よっこらしょ、っと / せーの
-  if (vox(heaveIx ? 's_up1' : 's_up6', 1.25, SANTA_RATE, false, santaCh)) { heaveNext = game.clock + 45; gruntQuiet = game.clock + 0.9; }
+  if (vox('s_up1', 1.25, SANTA_RATE, false, santaCh)) { heaveNext = game.clock + 45; gruntQuiet = game.clock + 0.9; }
 }
 function santaSound(file, vol) {      // cuts off whatever he was saying: callers that should wait check santaTalking() first
   const buf = SND['voice/' + file];
@@ -1856,8 +1872,8 @@ const MEGA = [['n1', 'そこ、止まりなさい！', 0, 'foot'], ['n2', 'そ�
   ['n7', '袋を置いて、両手を見えるところに出しなさい！', 0, 'foot'], ['n8', '付近の住民の方は、家から出ないでください', 0, 'hot'], ['n9', '不審者は赤い服、白いひげ、大きな袋を所持。現在も逃走中', 0],
   ['n10', '止まれ！止まらないと撃つぞ！', 0, 'hot'],
   // the banter: [file, text, which of Santa's answers, when, true]. These are heard from one star; the plain orders above start at two
-  [1, 'そこのサンタ！免許証と、トナカイの登録証を見せなさい！', 1, '', true], [2, 'その車、ソリじゃないだろ！降りなさい！', 2, 'car', true], [3, '袋の中身を見せろ！まさか全部、銃じゃないだろうな！', 8, 'gun', true],
-  [4, 'サンタクロース、君は完全に包囲されている！', 3, '', true], [5, '不法侵入、96件！煙突は玄関じゃないぞ！', 5, '', true], [6, '残業させるな！こっちもクリスマスなんだ！', 6, '', true],
+  [1, 'そこのサンタ！免許証と、トナカイの登録証を見せなさい！', 1, '', true], [2, 'その車、ソリじゃないだろ！降りなさい！', 2, 'car', true],
+  [6, '残業させるな！こっちもクリスマスなんだ！', 6, '', true],
   [7, 'お前のせいで、うちの子がサンタを信じなくなったぞ！', 7, '', true], [8, 'プレゼントを地面に置け！', 4, '', true], [9, 'なんで止まろうとしないんだ！', 9, '', true]];
 const SANTA_P = ['トナカイに登録証なんかあるか！', '今夜はこれがソリだ！', '包囲？ 煙突から出るさ', 'これは子供のだ、触るな！', '1000年これでやってんだよ！', 'お互い様だ。帰って寝ろ！', 'それは親の仕事だろ！', '半分はぬいぐるみだ！', 'みんなに夢を届けてるんだよ！'];      // to the police
 let megaBag = null, megaNext = 0, megaCurve = null;
@@ -1866,7 +1882,7 @@ function megaphone() {
   let from = null, bd = 75;
   for (const c of police) if (c.police && !c.wreck && !c.tank) { const d = Math.hypot(c.x - player.x, c.z - player.z); if (d < bd) { bd = d; from = c; } }
   if (!from) return;
-  megaBag ??= MEGA.slice().sort(() => Math.random() - 0.5);
+  megaBag ??= favShuffle(MEGA, (m) => 'm' + m[0]).reverse();
   const lv = wantedLevel();
   const ix = megaBag.findIndex((m) => !m[4] && lv < 2 ? false : m[3] === 'car' ? !!player.car : m[3] === 'foot' ? !player.car : m[3] === 'gun' ? !!player.weapon && !player.car : m[3] === 'hot' ? wantedLevel() >= 3 : true);
   megaNext = game.clock + rand(32, 55);
@@ -2010,7 +2026,7 @@ function pedLine(q, file, text, tag) {
 function convo() {
   if (game.mode !== 'play' || game.clock < convoNext || voiceBusy() || game.home || wantedLevel() > 0) return;
   convoNext = game.clock + 1.5;
-  convoBag ??= CONVO.slice().sort(() => Math.random() - 0.5);
+  convoBag ??= favShuffle(CONVO.filter((c) => !DEAD.v.includes(c[0])), (c) => 'v' + c[0] + 'a').reverse();
   const near = peds.filter((q) => !q.dead && !(q.panic > 0) && !q.photo && !talking(q) && Math.hypot(q.x - player.x, q.z - player.z) < 22);
   for (let i = 0; i < convoBag.length; i++) {
     const [n, ga, ta, textA, gb, tb, textB] = convoBag[i];
