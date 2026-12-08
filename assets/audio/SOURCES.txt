@@ -15,3 +15,16 @@ Radio, trap station (radio_trap1-6.mp3): from Pixabay (pixabay.com/music), used 
   radio_trap4 "Trap - Trap Beat" by vaitsez - https://pixabay.com/music/trap-trap-trap-beat-645543/
   radio_trap5 "Trap Instrumental" by Sub_Clair - https://pixabay.com/music/trap-trap-instrumental-629686/
   radio_trap6 "Vlog Rap Beat" by GR0ZA - https://pixabay.com/music/trap-vlog-rap-beat-471184/
+
+Radio, hip-hop station (radio_hip1-11.mp3): by vaitsez, from Pixabay (pixabay.com/music), used under the Pixabay Content License; re-encoded. The titles shown in the game are made up; the originals are:
+  radio_hip1 (shown as "V12 Sleigh") "Automotive Driving Music" - https://pixabay.com/music/trap-automotive-driving-music-645551/
+  radio_hip2 (shown as "Blue Christmas Eve") "Melancholic - Melancholic Beat" - https://pixabay.com/music/alternative-hip-hop-melancholic-melancholic-beat-645549/
+  radio_hip3 (shown as "List Checked Twice") "Rap - Rap Beat" - https://pixabay.com/music/rap-rap-rap-beat-645539/
+  radio_hip4 (shown as "Red Suit Black Mask") "Rap - Rap Beat" - https://pixabay.com/music/rap-rap-rap-beat-620112/
+  radio_hip5 (shown as "Chimney Flow") "Rap - Rap Type Beat" - https://pixabay.com/music/alternative-hip-hop-rap-rap-type-beat-635446/
+  radio_hip6 (shown as "Milk & Cookies") "Rap - Rap Type Beat" - https://pixabay.com/music/trap-rap-rap-type-beat-564500/
+  radio_hip7 (shown as "Turbo Rudolph") "Car - Car Music" - https://pixabay.com/music/trap-car-car-music-645563/
+  radio_hip8 (shown as "Black Ice") "Car - Car Music" - https://pixabay.com/music/orchestral-car-car-music-574148/
+  radio_hip9 (shown as "No Brakes on 24th") "Car - Car Music" - https://pixabay.com/music/trap-car-car-music-507196/
+  radio_hip10 (shown as "Present Drop") "Hip Hop - Hip-Hop Beat" - https://pixabay.com/music/alternative-hip-hop-hip-hop-hip-hop-beat-645011/
+  radio_hip11 (shown as "Silent Night Shift") "Hip Hop - Hip-Hop Beat" - https://pixabay.com/music/alternative-hip-hop-hip-hop-hip-hop-beat-595812/
