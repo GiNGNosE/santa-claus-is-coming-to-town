@@ -155,6 +155,9 @@
   .overlay.hidden { display: none; }
   #title { background: #1c1f5a; }      /* the illustrated poster covers the whole title screen */
   .poster { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+  /* the photo version of the poster lies over the drawn one (which stays: the comic borrows its shapes) */
+  #title .photo { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; object-position: right bottom; pointer-events: none; }
+  #title .shade { position: absolute; inset: 0; pointer-events: none; background: linear-gradient(90deg, rgba(8, 8, 24, .62) 0%, rgba(8, 8, 24, .38) 32%, rgba(8, 8, 24, 0) 58%), linear-gradient(0deg, rgba(8, 8, 24, .45) 0%, rgba(8, 8, 24, 0) 30%); }
   .card { position: relative; }
   .card { max-width: 640px; }
   .eyebrow { font: 600 11px/1 var(--sans); letter-spacing: .34em; color: var(--dim); text-transform: uppercase; }
@@ -1278,6 +1281,8 @@
   <rect width="1600" height="900" filter="url(#grain)" opacity=".9"/>
   <rect width="1600" height="900" fill="url(#vig)"/>
   </svg>
+  <img class="photo" src="./title-photo.jpg?v=2" alt="">
+  <div class="shade"></div>
   <div class="card">
     <h1 class="logo"><span class="l1">Santa Claus</span><span class="l2">is coming to</span><span class="l3">Town</span></h1>
     <dl class="keys">
@@ -1425,6 +1430,6 @@
 <div id="viewer"><img id="viewImg" alt="photo with Santa"><a id="viewSave" class="save" download="santa-photo.jpg">DOWNLOAD</a></div>
 
 <script type="importmap">{ "imports": { "three": "./vendor/three.module.js" } }</script>
-<script type="module" src="./game.js?v=77"></script>
+<script type="module" src="./game.js?v=78"></script>
 </body>
 </html>

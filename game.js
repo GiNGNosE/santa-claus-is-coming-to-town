@@ -88,6 +88,7 @@ const speckle = (g, n, size, colors, max) => {
   for (let i = 0; i < n; i++) { g.fillStyle = pick(colors); g.globalAlpha = rand(0.05, max); g.fillRect(rand(0, size), rand(0, size), rand(1, 3), rand(1, 3)); }
   g.globalAlpha = 1;
 };
+const BLACK_BANDANA = /[?&]bandana=black\b/.test(location.search), INK_B = BLACK_BANDANA ? '232,232,240' : '70,78,96';      // try-out: ?bandana=black
 const TEX = {
   asphalt: canvasTex(512, (g, n) => {          // wet tarmac with grit and streaks of slush
     g.fillStyle = '#c4c4c4'; g.fillRect(0, 0, n, n);
@@ -114,17 +115,17 @@ const TEX = {
     g.fillStyle = '#d8d0c8'; g.fillRect(0, 0, n, n);
     for (let r = 0; r < 8; r++) for (let c = -1; c < 4; c++) { g.fillStyle = pick(['#c06a52', '#b25c46', '#c9755c', '#a8523e']); g.fillRect(c * 32 + (r % 2 ? 16 : 0) + 1, r * 16 + 1, 30, 14); }
   }, 1),
-  bandana: canvasTex(128, (g, n) => {          // white cotton with a grey paisley print
-    g.fillStyle = '#f1efe9'; g.fillRect(0, 0, n, n);
+  bandana: canvasTex(128, (g, n) => {          // cotton with a paisley print: white with grey, or (BLACK_BANDANA) black with white
+    g.fillStyle = BLACK_BANDANA ? '#17171d' : '#f1efe9'; g.fillRect(0, 0, n, n);
     for (let i = 0; i < 46; i++) {
       const x = rand(0, n), y = rand(0, n), r = rand(3, 7), a = rand(0, 6.28);
       g.save(); g.translate(x, y); g.rotate(a);
-      g.strokeStyle = 'rgba(70,78,96,' + rand(0.45, 0.8) + ')'; g.lineWidth = 1.1;
+      g.strokeStyle = 'rgba(' + INK_B + ',' + rand(0.45, 0.8) + ')'; g.lineWidth = 1.1;
       g.beginPath(); g.moveTo(0, -r); g.bezierCurveTo(r * 1.1, -r, r * 1.1, r * 0.8, 0, r); g.bezierCurveTo(-r * 0.5, r * 0.5, -r * 0.3, -r * 0.3, 0, -r); g.stroke();
-      g.fillStyle = 'rgba(70,78,96,0.6)'; g.fillRect(-0.8, -0.8, 1.6, 1.6);
+      g.fillStyle = 'rgba(' + INK_B + ',0.6)'; g.fillRect(-0.8, -0.8, 1.6, 1.6);
       g.restore();
     }
-    speckle(g, 500, n, ['#5a6070', '#ffffff'], 0.18);
+    speckle(g, 500, n, BLACK_BANDANA ? ['#000000', '#3a3a44'] : ['#5a6070', '#ffffff'], 0.18);
   }, 2),
   cloth: canvasTex(128, (g, n) => {            // coarse weave for the sack
     g.fillStyle = '#fff'; g.fillRect(0, 0, n, n);
