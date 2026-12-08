@@ -28,3 +28,8 @@ humans/p_clare.glb : "Clare - LOD Lady character" by Egunoff (https://sketchfab.
 humans/p_katrin.glb : "Katrin - LOD Lady character" by Egunoff (https://sketchfab.com/egunoff) - https://sketchfab.com/3d-models/katrin-lod-lady-character-262258a6fb764274981fbe7fba25329d - CC-BY-4.0 (most detailed copy only, simplified, re-encoded; recoloured clothing and hair on some)
 humans/p_kelly.glb : "Kelly - LOD Lady character" by Egunoff (https://sketchfab.com/egunoff) - https://sketchfab.com/3d-models/kelly-lod-lady-character-b8b2c15ba88f40958c31711b3615166f - CC-BY-4.0 (most detailed copy only, simplified, re-encoded; recoloured clothing and hair on some)
 humans/p_veronica.glb : "Veronica - LOD Lady character" by Egunoff (https://sketchfab.com/egunoff) - https://sketchfab.com/3d-models/veronica-lod-lady-character-93375bff36fe43958668f2d2333818a2 - CC-BY-4.0 (most detailed copy only, simplified, re-encoded; recoloured clothing and hair on some)
+
+sleigh.glb    "Santa Claus's Sleigh" by unleasharun — CC-BY-4.0
+              https://sketchfab.com/3d-models/00dfee50afad4153880d3a04d9a040aa   (textures shrunk, mesh simplified)
+elk.glb       "Realistic Animated Elk 3D Model" by WildMesh_3D — CC-BY-4.0
+              https://sketchfab.com/3d-models/787834f9caa2474d9f1814b807c072d7   (textures shrunk, three idle animations kept)

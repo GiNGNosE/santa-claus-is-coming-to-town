@@ -161,6 +161,7 @@ const SNOW = 0xf2f6ff;
 // ---------- models (all CC0) ----------
 // houses: Family House Collection by drummyfish · cars: PSX Style Cars by GGBot
 // people: animated characters by Quaternius · trees and props: Kenney Holiday Kit
+const CLIPS_ELK = {}, critters = [];      // the reindeer's clips, and the mixers of animals standing about
 const MODELS = {}, MAT = {}, CLIPS = {}, CLIPS_F = {}, CLIPS_S = {}, CLIPS_M1 = {};      // CLIPS_M1: the bearded passer-by's own set (walk, run, idle, death...)
 // realistic townspeople and police, all on the same kind of skeleton as the stout Santa (credits in assets/models/SOURCES.txt)
 const PEOPLE_M = ['p_dude', 'p_gordon', 'p_daren', 'p_daniel', 'p_jamal', 'p_antony'], PEOPLE_F = ['p_jessica', 'p_clare', 'p_katrin', 'p_kelly', 'p_veronica'];      // eleven more townspeople ("LOD Man/Lady" characters by Egunoff, CC BY 4.0)
@@ -187,10 +188,12 @@ function snowify(mat, lo, hi) {
 }
 {
   const holiday = ['tree-snow-a', 'tree-snow-b', 'tree-snow-c', 'tree-decorated-snow', 'snowman', 'snowman-hat', 'present-a-cube', 'present-a-rectangle',
-    'present-b-cube', 'present-b-round', 'candy-cane-red', 'candy-cane-green', 'reindeer', 'sled-long', 'bench', 'snow-pile', 'lantern', 'nutcracker'];
+    'present-b-cube', 'present-b-round', 'candy-cane-red', 'candy-cane-green', 'bench', 'snow-pile', 'lantern', 'nutcracker'];
   const gltf = new GLTFLoader(), obj = new OBJLoader();
   await Promise.all([
     ...holiday.map((n) => gltf.loadAsync('./assets/holiday/' + n + '.glb').then((g) => { MODELS[n] = g.scene; })),
+    gltf.loadAsync('./assets/models/sleigh.glb').then((g) => { MODELS.sleigh = g.scene; }),
+    gltf.loadAsync('./assets/models/elk.glb').then((g) => { MODELS.elk = g.scene; for (const c of g.animations) CLIPS_ELK[c.name] = c; }),
     gltf.loadAsync('./assets/humans/santa.glb').then((g) => { MODELS['h:santa'] = g.scene; for (const c of g.animations) CLIPS_S[c.name] = c; }),
     ...MX.map((n) => gltf.loadAsync('./assets/humans/' + n + '.glb').then((g) => {
       MODELS['h:' + n] = g.scene;
@@ -282,6 +285,9 @@ function prop(name, size, axis = 'y') {
   return g;
 }
 
+// Santa's landing spot in the park: the sleigh and the reindeer [x, z, heading, clip, start time]
+const SLEIGH = { len: 3.5, axis: 'z', x: -4.1, z: 12.3, ry: 0.5, pitch: 0.1, roll: 0.24 };
+const DEER = [[4.2, 12.4, 2.5, 'Stand_Eating_01', 0], [7.6, 12.8, -2.2, 'Stand_Breathing_01', 1.3], [2.6, 9.2, 0.9, 'Lying_Breathing_01', 0.6]];
 // ---------- town ----------
 const colliders = [];   // axis-aligned boxes {x0,x1,z0,z1}
 const houses = [];
@@ -469,19 +475,35 @@ for (let i = 0; i < N; i++) for (let j = 0; j < N; j++) {
       bulb(bx + Math.cos(a) * r, y, bz + Math.sin(a) * r, pick(BULB_COLORS));
     }
     t.rotation.y = 0;
-    const sleigh = prop('sled-long', 4.2, 'z');          // Santa's broken sleigh and its idle reindeer
-    sleigh.position.set(bx + 7, 0.2, bz + 15); sleigh.rotation.set(0, Math.PI / 2, 0.22);
-    town.add(sleigh);
-    for (const o of [5, 8]) { const r = prop('reindeer', 2.3); r.position.set(bx + 7 + o, 0.2, bz + 15 + rand(-1, 1)); r.rotation.y = Math.PI / 2 + rand(-0.5, 0.5); town.add(r); }
-    for (const [ox, oz, ry] of [[-9, 0, Math.PI / 2], [9, 0, -Math.PI / 2], [0, -9, 0], [0, 9, Math.PI]]) { const b = prop('bench', 2.6, 'x'); b.position.set(bx + ox, 0.2, bz + oz); b.rotation.y = ry; town.add(b); addCollider(bx + ox, bz + oz, 1, 1); }
+    {                                   // where Santa came down: the wrecked sleigh and its reindeer, just behind where he starts
+      const s = prop('sleigh', SLEIGH.len, SLEIGH.axis);
+      s.traverse((o) => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; } });
+      s.position.set(bx + SLEIGH.x, 0.12, bz + SLEIGH.z); s.rotation.set(SLEIGH.pitch, SLEIGH.ry, SLEIGH.roll);
+      town.add(s); addCollider(bx + SLEIGH.x, bz + SLEIGH.z, 1.5, 1.5);
+      const bb = new THREE.Box3().setFromObject(MODELS.elk), k = 2.05 / (bb.max.y - bb.min.y);
+      for (const [x, z, ry, clip, at] of DEER) {
+        const m = cloneSkinned(MODELS.elk), g = new THREE.Group();
+        m.scale.setScalar(k); m.position.y = -bb.min.y * k;
+        m.traverse((o) => { if (o.isMesh) { o.castShadow = true; o.frustumCulled = false; } });
+        g.add(m); g.position.set(bx + x, 0.2, bz + z); g.rotation.y = ry; scene.add(g);      // not into the town: that gets merged into static meshes, and these breathe
+        const mx = new THREE.AnimationMixer(m), ac2 = mx.clipAction(CLIPS_ELK[clip]);
+        ac2.play(); ac2.time = at; critters.push(mx);
+        addCollider(bx + x, bz + z, 0.6, 0.6);
+      }
+      for (const [x, z] of [[-2.2, 14.2], [-6.4, 12.6], [-3.2, 9.8], [-6.2, 10.4]]) {      // what fell out of it
+        const pr = prop(pick(['present-a-cube', 'present-a-rectangle', 'present-b-cube', 'present-b-round']), rand(0.6, 0.9));
+        pr.position.set(bx + x, 0.2, bz + z); pr.rotation.set(rand(-0.3, 0.3), rand(0, 3), rand(-0.3, 0.3)); town.add(pr);
+      }
+    }
+    for (const [ox, oz, ry] of [[-9, 0, Math.PI / 2], [9, 0, -Math.PI / 2], [0, -9, 0]]) { const b = prop('bench', 2.6, 'x'); b.position.set(bx + ox, 0.2, bz + oz); b.rotation.y = ry; town.add(b); addCollider(bx + ox, bz + oz, 1, 1); }
     for (const o of [-3, 3]) { const n = prop('nutcracker', 2.6); n.position.set(bx + o, 0.2, bz + 19); town.add(n); }
     for (let k = 0; k < 7; k++) { const pr = prop(pick(['present-a-cube', 'present-a-rectangle', 'present-b-cube', 'present-b-round']), rand(0.7, 1.2)); const a = rand(0, 6.28); pr.position.set(bx + Math.cos(a) * rand(2.5, 4), 0.2, bz + Math.sin(a) * rand(2.5, 4)); pr.rotation.y = rand(0, 3); town.add(pr); }
     for (let k = 0; k < 8; k++) {     // lights strung out from the tree to posts around the park
-      const a = (k / 8) * Math.PI * 2, px = bx + Math.cos(a) * 16, pz = bz + Math.sin(a) * 16;
+      const a = ((k + 0.5) / 8) * Math.PI * 2, px = bx + Math.cos(a) * 16, pz = bz + Math.sin(a) * 16;      // none of them stands in the way out to the road
       pole(px, pz, 4.5);
       lightString(bx + Math.cos(a) * 3, 9, bz + Math.sin(a) * 3, px, 4.5, pz, 14, 1.2, WARM);
     }
-    for (let k = 0; k < 4; k++) makeSnowman(bx + rand(-12, 12), bz + rand(6, 13) * pick([-1, 1]));
+    for (let k = 0; k < 4; k++) makeSnowman(bx + rand(9, 13) * pick([-1, 1]), bz + rand(6, 13) * pick([-1, 1]));
     continue;
   }
   for (const sx of [-1, 1]) for (const sz of [-1, 1]) makeHouse(bx + sx * 10.5, bz + sz * 11, sz > 0 ? 0 : Math.PI);
@@ -518,7 +540,7 @@ for (let k = 1; k <= N; k++) {
 // garlands of lights across the streets
 for (let k = 0; k <= N; k++) for (let i = 0; i < N; i++) {
   const c = roadC(k), a = blockPos(i) + rand(-8, 8), e = ROAD / 2 + 0.9;
-  if (Math.random() < 0.6) { pole(a, c - e, 6.6); pole(a, c + e, 6.6); lightString(a, 6.5, c - e, a, 6.5, c + e, 18, 1.3, BULB_COLORS); }
+  if (Math.random() < 0.6 && !(Math.abs(a) < 8 && Math.abs(c - blockPos(2) - PITCH / 2) < 4)) { pole(a, c - e, 6.6); pole(a, c + e, 6.6); lightString(a, 6.5, c - e, a, 6.5, c + e, 18, 1.3, BULB_COLORS); }
   const b = blockPos(i) + rand(-8, 8);
   if (Math.random() < 0.6) { pole(c - e, b, 6.6); pole(c + e, b, 6.6); lightString(c - e, 6.5, b, c + e, 6.5, b, 18, 1.3, BULB_COLORS); }
 }
@@ -864,7 +886,7 @@ function seatFigure(fig, c) {
   fig.visible = false;          // the cabin is solid, so whoever is driving cannot be seen
 }
 
-makeCar(9, blockPos(2) + BLOCK / 2 + ROAD / 2 + 3.4, Math.PI / 2, 'sedan', true);   // right next to the start
+makeCar(1.2, blockPos(2) + BLOCK / 2 + 2.9, -Math.PI / 2, 'sedan', true);   // parked at the kerb straight ahead of where Santa starts
 for (let i = 0; i < 14; i++) {
   const c = roadC(Math.floor(rand(0, N + 1)));
   const along = blockPos(Math.floor(rand(0, N))) + rand(-12, 12), side = pick([-1, 1]) * 4.0;
@@ -933,9 +955,9 @@ snow.frustumCulled = false;
 scene.add(snow);
 
 // ---------- state ----------
-const START_Z = blockPos(2) + BLOCK / 2 + ROAD / 2 + 3.4;
-const player = { x: 0, z: START_Z, h: Math.PI / 2, car: null, walk: 0, anim: null };
-const game = { mode: 'title', time: START_TIME, score: 0, target: null, shake: 0, camH: Math.PI / 2, camX: 0, camZ: START_Z, clock: 0 };
+const START_Z = blockPos(2) + 16.2, START_H = 0;      // in the park, facing the road, with the sleigh behind him
+const player = { x: 0, z: START_Z, h: START_H, car: null, walk: 0, anim: null };
+const game = { mode: 'title', time: START_TIME, score: 0, target: null, shake: 0, camH: START_H, camX: 0, camZ: START_Z, clock: 0 };
 const keys = { up: false, down: false, left: false, right: false, fire: false };
 const mouse = { ndc: new THREE.Vector2(), used: false };
 let touchedAt = -1e9;
@@ -1020,7 +1042,7 @@ function reset() {
   for (const p of dropped.concat(flying.map((f) => f.mesh))) scene.remove(p);
   dropped.length = 0; flying.length = 0;
   houses.forEach((h) => (h.done = false));
-  Object.assign(player, { x: 0, y: 0, z: START_Z, h: Math.PI / 2, car: null, anim: null, climb: null, roof: null });
+  Object.assign(player, { x: 0, y: 0, z: START_Z, h: START_H, car: null, anim: null, climb: null, roof: null });
   Object.assign(game, { time: START_TIME, score: 0, shake: 0, camH: player.h, camX: player.x, camZ: player.z, camT: 1 });
   santa.scale.setScalar(1);
   santa.rotation.set(0, player.h, 0);
@@ -1832,8 +1854,9 @@ addEventListener('keydown', (e) => {
   if (KEYMAP[e.code]) { keys[KEYMAP[e.code]] = true; e.preventDefault(); }
   else if (e.code === 'KeyE' && !e.repeat) use();
   else if (e.code === 'Tab') { e.preventDefault(); if (!e.repeat) nextWeapon(); }
-  else if (e.code === 'Space') { e.preventDefault(); if (!e.repeat && game.mode === 'play') throwPresent(); }
-  else if (e.code === 'Enter' && game.mode !== 'play') start();
+  else if (e.code === 'Space' && !introOpen()) { e.preventDefault(); if (!e.repeat && game.mode === 'play') throwPresent(); }
+  else if (introOpen()) { if ((e.code === 'Enter' || e.code === 'Space') && !e.repeat) { e.preventDefault(); introTap(); } }
+  else if (e.code === 'Enter' && game.mode !== 'play') begin();
 });
 addEventListener('keyup', (e) => { if (KEYMAP[e.code]) keys[KEYMAP[e.code]] = false; });
 addEventListener('blur', () => { for (const k in keys) keys[k] = false; });
@@ -2969,7 +2992,45 @@ function finish(arrested) {
   document.body.classList.remove('playing');
   $('over').classList.remove('hidden');
 }
-$('start').addEventListener('click', start);
+// ---------- the comic shown before the very first run ----------
+// the panels come in one after another by themselves; a tap brings the next one at once, and the button comes last
+const INTRO_GAP = [0.3, 2.7, 2.4, 2.9, 2.6];
+let introN = 0, introT = 0;
+const introOpen = () => !$('intro').classList.contains('hidden');
+function introStep() {
+  clearTimeout(introT);
+  if (introN >= 5) return;
+  introN++;
+  if (introN === 5) { $('intro').classList.add('end'); return; }
+  $('intro').querySelector('.pn[data-n="' + introN + '"]').classList.add('on');
+  if (introN === 2) play('crash', 0.5);
+  introT = setTimeout(introStep, INTRO_GAP[introN] * 1000);
+}
+function introTap() { if (introN >= 5) introDone(); else introStep(); }
+function introDone() {
+  clearTimeout(introT);
+  try { localStorage.setItem('santaIntro', '1'); } catch (e) {}
+  $('intro').classList.add('hidden');
+  start();
+}
+function begin() {
+  let seen = false;
+  try { seen = !!localStorage.getItem('santaIntro'); } catch (e) {}
+  if ($('start').disabled) return;
+  if (seen && !/[?&]intro\b/.test(location.search)) return start();
+  initAudio();
+  if (ac && ac.state === 'suspended') ac.resume();
+  const el = $('intro');
+  el.classList.remove('hidden', 'end');
+  for (const pn of el.querySelectorAll('.pn')) pn.classList.remove('on');
+  $('title').classList.add('hidden');
+  introN = 0;
+  introT = setTimeout(introStep, INTRO_GAP[0] * 1000);
+}
+$('intro').addEventListener('click', (e) => { if (e.target.id !== 'introSkip' && e.target.id !== 'introGo' && introN < 5) introStep(); });
+$('introSkip').addEventListener('click', introDone);
+$('introGo').addEventListener('click', introDone);
+$('start').addEventListener('click', begin);
 $('retry').addEventListener('click', start);
 
 // ---------- menu music on the title and result screens ("Up on a Housetop" and "Silent Night", Kevin MacLeod, CC BY 3.0) ----------
@@ -3059,6 +3120,7 @@ function update(dt) {
   }
   updateVictims(dt);
   updateHome(dt);
+  if (Math.abs(camera.position.x) + Math.abs(camera.position.z) < 90) for (const m of critters) m.update(dt);
   for (let i = figures.length - 1; i >= 0; i--) {          // advance the animation of everyone visible and nearby
     const f = figures[i];
     if (!f.parent) { figures.splice(i, 1); continue; }
