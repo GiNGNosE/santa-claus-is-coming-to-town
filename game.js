@@ -1717,9 +1717,11 @@ function cry(q) {                    // screams overlap each other and whatever 
   let n;
   do { n = Math.floor(Math.random() * 8); } while (n === q.lastCry);      // 0-2 the earlier screams (only the wordless and "run!" ones), 3-7 the later set
   q.lastCry = n;
-  if (n > 2) { if (vox((fem ? 'cf' : 'cm') + (n - 2) + v.tag, 1.6 * vol, v.rate, false, ch, true)) ch.scream = true; return; }
+  const words = (fem ? CRY_F : CRY_M)[n];              // the screams with words in them get a subtitle; the wordless ones do not
+  if (n > 2) { if (vox((fem ? 'cf' : 'cm') + (n - 2) + v.tag, 1.6 * vol, v.rate, false, ch, true)) { ch.scream = true; if (words && !voiceBusy() && !santaTalking()) toast('「' + words + '」', 'say'); } return; }
   const buf = SND['voice/' + v.kind + (fem ? [1, 2, 3] : [1, 2, 4])[n] + v.tag];
   if (!buf) return;
+  if (words && !voiceBusy() && !santaTalking()) toast('「' + words + '」', 'say');
   const src = ac.createBufferSource(), g = ac.createGain();
   src.buffer = buf; src.playbackRate.value = v.rate; g.gain.value = 1.7 * vol;
   src.connect(g).connect(mix.voice); src.start();
@@ -1732,6 +1734,7 @@ function hitCry(o) {                 // the moment somebody is struck: a short c
   vox((fem ? 'hf' : 'hm') + (1 + Math.floor(Math.random() * 3)) + tag, 1.7 * farVol(o.x, o.z, 50), rand(0.95, 1.06), false, o.ch, true);
 }
 // Santa himself: grunts when hit (no subtitle) and, now and then, a remark about how the night is going
+const CRY_F = ['', '逃げて！', '助けて！', '', '', '逃げてーっ！', 'やめてーっ！', '誰か助けてーっ！'], CRY_M = ['', '逃げろ！', 'やばい、やばい！', '', '', '逃げろーーっ！', 'やめろーっ！', '助けてくれーっ！'];
 const SANTA_RATE = 0.94;            // played a touch slow, for a lower voice
 const SANTA = {
   crashPole: [['k1', '誰だ、ここに柱立てたの'], ['k3', 'トナカイなら避けてた'], ['k7', 'ソリより頑丈で助かった']],
@@ -2340,7 +2343,7 @@ function updateSteal(dt) {
     c.doorA = 0;
     player.anim = null;
     player.car = c;
-    if (c.sport && once('sportHint')) toast(document.body.classList.contains('mobile') ? 'ターボボタンで加速' : 'SHIFT でターボ', 'good');
+    if (c.sport && once('sportHint')) toast(document.body.classList.contains('mobile') ? 'ターボボタンで加速' : 'SHIFT でターボ', 'say');
     game.stolen++; game.crime++;
     if (c.police) { c.police = false; c.ai = null; c.stolen = true; toast('パトカーを奪った', 'good'); }
     if (!c.stolen) { c.stolen = true; if (!c.occupied) { const left = SHOUTS_OWNER.filter((l) => !usedLines.has(l[0])); if (left.length) speak([...pick(left), 'm'], true, 0.8); } }
