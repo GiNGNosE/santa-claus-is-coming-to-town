@@ -1713,10 +1713,11 @@ function santaLine(kind, chance = 1, force = false) {
   toast('「' + text.replace(/。$/, '') + '」', 'say');
   return true;
 }
-let heaveNext = 0;
-function heave() {                   // climbing: once in a while "よっこらしょ、っと" — no subtitle, never over his own words
+let heaveNext = 0, heaveIx = 0;
+function heave() {                   // climbing: once in a while a word of effort — no subtitle, never over his own words
   if (game.clock < heaveNext || game.clock < gruntQuiet || santaTalking() || Math.random() > 0.15) return;
-  if (vox('s_up1', 1.25, SANTA_RATE, false, santaCh)) { heaveNext = game.clock + 45; gruntQuiet = game.clock + 0.9; }
+  heaveIx ^= 1;                       // the two take turns: よっこらしょ、っと / せーの、っと
+  if (vox(heaveIx ? 's_up1' : 's_up6', 1.25, SANTA_RATE, false, santaCh)) { heaveNext = game.clock + 45; gruntQuiet = game.clock + 0.9; }
 }
 function santaSound(file, vol) {      // cuts off whatever he was saying: callers that should wait check santaTalking() first
   const buf = SND['voice/' + file];
