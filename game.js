@@ -1519,11 +1519,11 @@ const SOUND_FILES = ['amb_town', 'amb_crowd', 'amb_birds', 'car_pass', 'door_ope
   ...[1, 2, 3, 4, 5].flatMap((i) => ['voice/e' + i + 'm', 'voice/e' + i + 'f']), 'voice/o1', 'voice/o2', 'voice/o3', 'voice/o4'];
 const STATIONS = [['North Pole FM', ['radio_king', 'radio_wish', 'radio_tree']], ['COAL 24.12 FM', ['radio_trap1', 'radio_trap2', 'radio_trap3', 'radio_trap4', 'radio_trap5', 'radio_trap6']],
   ['RUDOLPH 808', ['radio_hip1', 'radio_hip2', 'radio_hip3', 'radio_hip4', 'radio_hip5', 'radio_hip6', 'radio_hip7', 'radio_hip8', 'radio_hip9', 'radio_hip10', 'radio_hip11']],
-  ['SANTA MIC', ['radio_song1', 'radio_song2', 'radio_song3', 'radio_song4']]];      // songs with words, written for the game      // one station per genre; R (or the radio button) changes it
+  ['SANTA MIC', ['radio_song2', 'radio_song4']]];      // songs with words, written for the game      // one station per genre; R (or the radio button) changes it
 let station = 0, RADIO = STATIONS[0][1];
 const RADIO_INFO = { radio_king: 'Good King Wenceslas — Airmen of Note', radio_wish: 'We Wish You a Merry Christmas — USAF Band of Mid-America', radio_tree: 'O Christmas Tree — Airmen of Note',
   radio_trap1: 'Chimney Drop', radio_trap2: 'Sleigh Got Totaled', radio_trap3: 'Naughty List', radio_trap4: 'No Reindeer', radio_trap5: 'Coal Season', radio_trap6: 'Midnight Delivery',
-  radio_song1: '配達完了', radio_song2: 'Naughty List', radio_song3: 'トナカイ有給', radio_song4: 'No Milk No Cookies', radio_hip1: 'V12 Sleigh', radio_hip2: 'Blue Christmas Eve', radio_hip3: 'List Checked Twice', radio_hip4: 'Red Suit Black Mask', radio_hip5: 'Chimney Flow', radio_hip6: 'Milk & Cookies', radio_hip7: 'Turbo Rudolph', radio_hip8: 'Black Ice', radio_hip9: 'No Brakes on 24th', radio_hip10: 'Present Drop', radio_hip11: 'Silent Night Shift' };      // the trap station's titles are the game's own; the real ones are in assets/audio/SOURCES.txt
+  radio_song2: 'Naughty List', radio_song4: 'No Milk No Cookies', radio_hip1: 'V12 Sleigh', radio_hip2: 'Blue Christmas Eve', radio_hip3: 'List Checked Twice', radio_hip4: 'Red Suit Black Mask', radio_hip5: 'Chimney Flow', radio_hip6: 'Milk & Cookies', radio_hip7: 'Turbo Rudolph', radio_hip8: 'Black Ice', radio_hip9: 'No Brakes on 24th', radio_hip10: 'Present Drop', radio_hip11: 'Silent Night Shift' };      // the trap station's titles are the game's own; the real ones are in assets/audio/SOURCES.txt
 let radioCard = 0;
 function showRadio() {
   $('track').textContent = RADIO_INFO[RADIO[radioIx]];
@@ -1628,7 +1628,8 @@ function initAudio() {
     // the radio only plays inside a car, through a narrow band so it sounds like a dashboard speaker
     radio = new Audio();
     radio.preload = 'none';
-    radio.addEventListener('ended', () => { radioIx = (radioIx + 1) % RADIO.length; radio.src = './assets/audio/' + RADIO[radioIx] + '.mp3'; radio.play().catch(() => {}); showRadio(); });
+    radio.addEventListener('ended', () => { if (RADIO.length > 1) { let n; do { n = Math.floor(Math.random() * RADIO.length); } while (n === radioIx); radioIx = n; }      // shuffled: any track but the one that just played
+      radio.src = './assets/audio/' + RADIO[radioIx] + '.mp3'; radio.play().catch(() => {}); showRadio(); });
     const hp = ac.createBiquadFilter(), lp = ac.createBiquadFilter();
     hp.type = 'highpass'; hp.frequency.value = 170; lp.type = 'lowpass'; lp.frequency.value = 4600;
     radioGain = bus(); radioGain.disconnect(); radioGain.connect(mix.music);
