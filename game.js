@@ -2684,7 +2684,7 @@ applySet();
 const police = [];        // every patrol car spawned this run (c.police is false once Santa has stolen it)
 let bustT = 0, safeT = 0, sirenT = 0;
 // stars follow the crimes committed: theft 1, dragging a driver out 1, wrecking a patrol car 2, killing someone 3
-const STAR_AT = [1, 4, 8, 14, 22];
+const STAR_AT = [3, 8, 16, 28, 44];      // crime points needed for each star: a stolen car is 1, a dead bystander 3, an officer 2 more
 const wantedLevel = () => (game.free && !SET.police ? 0 : STAR_AT.filter((n) => game.crime >= n).length);
 
 function farCorner() {     // a junction out of sight but not far away
