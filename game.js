@@ -668,7 +668,7 @@ function shopBlock(bx, bz) {
     let x = -18;
     rows[s].forEach((h, k) => {
       const b = building(bx + x + ws[k] / 2, bz + s * 11.5, ws[k], 13, h, h < 5 ? { plain: tiled(pick(PLAINS)) } : { shop: true });
-      shopfront(b, s > 0 ? 's' : 'n', undefined, h < 5);
+      shopfront(b, s > 0 ? 's' : 'n');      // no letters standing on these roofs: from behind they hide whoever is up there
       if (h > 9) makeCache(b, rand(-2, 2), rand(-3, 3));
       x += ws[k];
     });
@@ -1476,8 +1476,8 @@ const SHOUTS_OWNER = [['o1', 'こらー！わしの車！'], ['o2', '泥棒ー�
 let ac = null, engGain = null, engSrc = null, sirenGain = null, heliGain = null, radio = null, radioGain = null;
 const SND = {};
 const VOICES = true;       // spoken lines (Japanese, generated with ElevenLabs); set to false for text only
-const BUILD = 26;            // bump when a sound file changes, so browsers do not play a stale copy
-const SOUND_FILES = ['door_open', 'door_close', 'engine', 'start', 'thump', 'horn', 'shot_pistol', 'shot_smg', 'shot_shotgun', 'shot_ak', 'rocket', 'crash', 'bodyhit', 'pickup', 'medkit', 'boom1', 'boom2', 'cannon', 'siren', 'heli', 'tick', 'rooster', 'sting', 'shutter', 'voice/n_ph', 'voice/cheese_a', 'voice/cheese_t', 'voice/cheese_g', 'voice/cheese_x', 'voice/cheese_y', 'voice/cheese_z', 'voice/pm13x', 'voice/pm13y', 'voice/pm13z', ...[1, 2, 3, 4, 5, 6, 7, 8].map((i) => 'voice/n_k' + i), 'voice/n_s21', 'voice/n_s22', 'voice/n_s23', 'voice/n_s24', ...[1, 2, 3, 4, 5, 6].map((i) => 'voice/n_q' + i), ...[1, 2, 3, 4, 5].map((i) => 'voice/n_r' + i), ...[1, 2, 3, 4, 5, 6, 7, 8].map((i) => 'voice/n_p' + i), ...[1, 2, 3, 4, 5, 6, 7, 8].flatMap((i) => ['voice/n_c' + i, 'voice/m' + i]),
+const BUILD = 27;            // bump when a sound file changes, so browsers do not play a stale copy
+const SOUND_FILES = ['amb_town', 'amb_crowd', 'amb_birds', 'car_pass', 'door_open', 'door_close', 'engine', 'start', 'thump', 'horn', 'shot_pistol', 'shot_smg', 'shot_shotgun', 'shot_ak', 'rocket', 'crash', 'bodyhit', 'pickup', 'medkit', 'boom1', 'boom2', 'cannon', 'siren', 'heli', 'tick', 'rooster', 'sting', 'shutter', 'voice/n_ph', 'voice/cheese_a', 'voice/cheese_t', 'voice/cheese_g', 'voice/cheese_x', 'voice/cheese_y', 'voice/cheese_z', 'voice/pm13x', 'voice/pm13y', 'voice/pm13z', ...[1, 2, 3, 4, 5, 6, 7, 8].map((i) => 'voice/n_k' + i), 'voice/n_s21', 'voice/n_s22', 'voice/n_s23', 'voice/n_s24', ...[1, 2, 3, 4, 5, 6].map((i) => 'voice/n_q' + i), ...[1, 2, 3, 4, 5].map((i) => 'voice/n_r' + i), ...[1, 2, 3, 4, 5, 6, 7, 8].map((i) => 'voice/n_p' + i), ...[1, 2, 3, 4, 5, 6, 7, 8].flatMap((i) => ['voice/n_c' + i, 'voice/m' + i]),
   ...[1, 2, 3, 4, 5, 6].flatMap((i) => ['voice/v' + i + 'a', 'voice/v' + i + 'b']),
   ...Array.from({ length: 12 }, (_, i) => ['k', 'j', 'b'].map((v) => 'voice/t' + (i + 1) + v)).flat(), 'voice/p1', 'voice/p2', 'voice/p3', 'voice/p4', ...Array.from({ length: 9 }, (_, i) => 'voice/n_g' + (i + 1)), ...Array.from({ length: 20 }, (_, i) => 'voice/n_s' + (i + 1)),
   ...Array.from({ length: 12 }, (_, i) => ['a', 't', 'g'].map((v) => 'voice/pf' + (i + 1) + v).concat(['x', 'y', 'z'].map((v) => 'voice/pm' + (i + 1) + v))).flat(),
@@ -1499,13 +1499,51 @@ function applySet() {
   document.body.classList.toggle('nosubs', !SET.subs);
   try { localStorage.setItem('santaSet', JSON.stringify(SET)); } catch (e) {}
 }
+// the later voices (several hundred short clips) travel as one file and stay compressed in memory; a clip is decoded when it is wanted
+const VOX = { idx: null, bin: null };
+function loadVox() {
+  fetch('./assets/audio/vox.json?v=' + BUILD).then((r) => r.json()).then((j) => { VOX.idx = j; }).catch(() => {});
+  fetch('./assets/audio/vox.bin?v=' + BUILD).then((r) => r.arrayBuffer()).then((b) => { VOX.bin = b; }).catch(() => {});
+}
+function vox(name, vol = 1, rate = 1, muffled = false) {      // returns how long it lasts, 0 if it cannot be played
+  const e = VOX.idx && VOX.bin && VOX.idx[name];
+  if (!e || !ac || !VOICES || vol <= 0.02) return 0;
+  ac.decodeAudioData(VOX.bin.slice(e[0], e[0] + e[1])).then((buf) => {
+    const src = ac.createBufferSource(), g = ac.createGain();
+    src.buffer = buf; src.playbackRate.value = rate; g.gain.value = vol;
+    if (muffled) { const lp = ac.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 1500; src.connect(lp).connect(g); } else src.connect(g);
+    g.connect(mix.voice); src.start();
+  }).catch(() => {});
+  return e[2] / rate;
+}
+// the town itself: a bed of distant traffic, people talking where there are people, the cars going past, birds in the morning
+const amb = { ready: false, cars: [] };
+function initAmbient() {
+  const loop = (name) => { const src = ac.createBufferSource(), g = ac.createGain(); src.buffer = SND[name]; src.loop = true; g.gain.value = 0; src.connect(g).connect(mix.sfx); src.start(); return { src, g }; };
+  amb.town = loop('amb_town'); amb.crowd = loop('amb_crowd'); amb.birds = loop('amb_birds');
+  for (let i = 0; i < 3; i++) amb.cars.push(loop('car_pass'));
+  amb.ready = true;
+}
+function updateAmbient(dt) {
+  if (!amb.ready) return;
+  const on = game.mode === 'play', k = Math.min(1, dt * 3), to = (n, v) => { n.g.gain.value += (v - n.g.gain.value) * k; };
+  to(amb.town, on ? (game.free ? 0.12 : 0.3) : 0);
+  let n = 0;
+  for (const p of peds) if (!p.dead && !(p.panic > 0) && Math.hypot(p.x - player.x, p.z - player.z) < 26) n++;
+  to(amb.crowd, on ? Math.min(0.42, n * 0.07) : 0);
+  to(amb.birds, on && game.free ? 0.4 : 0);
+  const near = [];                       // the three nearest cars under way, other than his own
+  for (const c of cars) { if (c === player.car || c.wreck) continue; const sp = Math.hypot(c.vx, c.vz); if (sp > 2) near.push([Math.hypot(c.x - player.x, c.z - player.z), sp]); }
+  near.sort((a, b) => a[0] - b[0]);
+  amb.cars.forEach((v, i) => { const e = near[i]; to(v, on && e ? 0.6 * Math.max(0, 1 - e[0] / 55) ** 1.5 * Math.min(1, e[1] / 9) : 0); if (e) v.src.playbackRate.value = 0.8 + e[1] / 28 + i * 0.06; });
+}
 function initAudio() {
   if (ac) return;
   try {
     ac = new (window.AudioContext || window.webkitAudioContext)();
     mix.master = ac.createGain(); mix.master.connect(ac.destination);
     for (const k of ['sfx', 'voice', 'music']) { mix[k] = ac.createGain(); mix[k].connect(mix.master); }
-    applySet();
+    applySet(); loadVox();
     const bus = () => { const g = ac.createGain(); g.gain.value = 0; g.connect(mix.sfx); return g; };
     engGain = bus(); sirenGain = bus(); heliGain = bus();
     Promise.all(SOUND_FILES.filter((n) => VOICES || !n.startsWith('voice/')).map((n) => fetch('./assets/audio/' + n + '.mp3?v=' + BUILD).then((r) => r.arrayBuffer()).then((b) => ac.decodeAudioData(b)).then((buf) => { SND[n] = buf; }))).then(() => {
@@ -1514,6 +1552,7 @@ function initAudio() {
         src.buffer = SND[n]; src.loop = true; src.connect(g); src.start();
         if (n === 'engine') engSrc = src;
       }
+      initAmbient();
     });
     // the radio only plays inside a car, through a narrow band so it sounds like a dashboard speaker
     radio = new Audio();
@@ -1555,14 +1594,14 @@ const PARENTS = [['p1', 'よかったね。さあ、もう寝なさい', 'f'], [
 const PED_F = ['え、サンタ？', 'なんで覆面してるの？', 'メリークリスマス！', 'ねえ、あれ本物？', '写真、撮っていいですか？', 'トナカイはどうしたの？', 'うちにも来てくれる？', 'なんか、怖いんだけど', 'その袋、何が入ってるの？', '寒くないの、その格好', 'ちょっと、近いんだけど', 'やだ、サンタが走ってる'];
 const PED_M = ['お、サンタだ', 'おい、なんだその覆面', 'メリークリスマス、兄弟', 'コスプレ、気合い入ってんな', 'プレゼントくれよ', 'ソリはどうした？', '今年はいい子にしてたぞ', '関わらない方がよさそうだな', 'その袋、怪しくないか？', '仕事中か。お疲れさん', 'おい、ぶつかるなよ', 'サンタも大変だな', '写真、一枚いいっすか？'];
 const bags = {};
-const CHATTY = 0.7;                   // how talkative everybody is: 1 was the earlier amount, 0.7 is 30% less
+const CHATTY = 1.2;                   // how talkative everybody is: 1 was the earlier amount, 0.7 is 30% less
 const usedLines = new Set();        // every line already heard in this run: nothing is said twice
 const once = (id) => (usedLines.has(id) ? false : (usedLines.add(id), true));
 function draw1(key, n) {            // numbers 1..n in shuffled order, each once per run; 0 when they are all used
   const b = (bags[key] ??= Array.from({ length: n }, (_, i) => i + 1).sort(() => Math.random() - 0.5));
   return b.length ? b.pop() : 0;
 }
-function newRunVoices() { usedLines.clear(); for (const k in bags) delete bags[k]; megaBag = null; convoBag = null; megaNext = 0; convoNext = 0; }
+function newRunVoices() { usedLines.clear(); for (const k in bags) delete bags[k]; megaBag = null; convoBag = null; megaNext = 0; convoNext = 0; mutterNext = 0; mornNext = 0; }
 function thanks() {
   if (game.mode !== 'play') return;
   const n = draw1('thanks', THANKS.length), v = pick(['k', 'j', 'b']);
@@ -1604,18 +1643,25 @@ function speak(line, muffled, vol = 1, rate0 = 0) {
 }
 let lastCry = 0;
 // a frightened passer-by cries out, in that person's own voice; quieter the further away
-function cry(q) {
-  if (!VOICES || game.clock - lastCry < 0.35 || !ac || voiceBusy()) return;
-  const v = q.voice || (q.voice = { kind: q.fig.userData.female ? 'sf' : 'sm', tag: pick(q.fig.userData.female ? ['a', 't', 'g'] : ['x', 'y', 'z']), rate: rand(0.95, 1.05) });
+function cry(q) {                    // screams overlap each other and whatever is being said: a street in panic is not polite
+  if (!VOICES || game.clock - lastCry < 0.22 || !ac) return;
+  const fem = !!q.fig.userData.female, v = q.voice || (q.voice = { kind: fem ? 'sf' : 'sm', tag: pick(fem ? ['a', 't', 'g'] : ['x', 'y', 'z']), rate: rand(0.95, 1.05) });
   const vol = farVol(q.x, q.z, 60);
   if (vol < 0.08) return;
-  lastCry = game.clock; q.nextCry = game.clock + rand(2.2, 3.8);
-  const n = 1 + Math.floor(Math.random() * 7), buf = SND['voice/' + v.kind + n + v.tag];
+  lastCry = game.clock; q.nextCry = game.clock + rand(1.6, 3.2);
+  let n;
+  do { n = Math.floor(Math.random() * 8); } while (n === q.lastCry);      // 0-2 the earlier screams (only the wordless and "run!" ones), 3-7 the later set
+  q.lastCry = n;
+  if (n > 2) { vox((fem ? 'cf' : 'cm') + (n - 2) + v.tag, 1.6 * vol, v.rate); return; }
+  const buf = SND['voice/' + v.kind + (fem ? [1, 2, 3] : [1, 2, 4])[n] + v.tag];
   if (!buf) return;
   const src = ac.createBufferSource(), g = ac.createGain();
-  voiceTake(buf, v.rate);
   src.buffer = buf; src.playbackRate.value = v.rate; g.gain.value = 1.7 * vol;
   src.connect(g).connect(mix.voice); src.start();
+}
+function hitCry(o) {                 // the moment somebody is struck: a short cry, no words
+  const fem = !!(o.fig && o.fig.userData.female), tag = (o.voice && o.voice.tag) || pick(fem ? ['a', 't', 'g'] : ['x', 'y', 'z']);
+  vox((fem ? 'hf' : 'hm') + (1 + Math.floor(Math.random() * 3)) + tag, 1.7 * farVol(o.x, o.z, 50), rand(0.95, 1.06));
 }
 // Santa himself: grunts when hit (no subtitle) and, now and then, a remark about how the night is going
 const SANTA_RATE = 0.94;            // played a touch slow, for a lower voice
@@ -1632,7 +1678,29 @@ const SANTA = {
   bleeding: [[17, 'くそ、血が止まらねえ']],
   fire: [[18, 'やべえ、燃えてる']],
 };
+const SANTA2 = {"rpg": [["s_rpg1", "今夜は打ち上げ花火だぜ。"], ["s_rpg2", "派手にいくか。"], ["s_rpg3", "煙突掃除にはデカすぎるな。"], ["s_rpg4", "特大のクリスマスクラッカーだ。"]], "gun": [["s_gun1", "サンタにも護身は要る。"], ["s_gun2", "袋が重くなるな。"], ["s_gun3", "これは悪い子用だ。"], ["s_gun4", "これは配らねえ。俺のだ。"], ["s_gun5", "弾も入ってる。気が利くな。"]], "hitCop": [["s_hitCop1", "邪魔だ、邪魔だ、邪魔だ！"], ["s_hitCop2", "どけ、配達中だ！"], ["s_hitCop3", "道をあけろ！"], ["s_hitCop4", "妨害してるのはそっちだ！"], ["s_hitCop5", "パトカーってのは脆いな。"], ["s_hitCop6", "追ってくるからだ！"]], "hitCar": [["s_hitCar1", "悪いな、急いでる。"], ["s_hitCar2", "前見て走れ！"], ["s_hitCar3", "ウインカーぐらい出せ。"], ["s_hitCar4", "ソリなら飛び越えてた。"], ["s_hitCar5", "修理代はサンタ協会に請求しろ。"]], "steal": [["s_steal1", "暖房は効くのか、これ。"], ["s_steal2", "ソリの代わりだ、文句言うな。"], ["s_steal3", "クリスマスだ、譲り合え。"], ["s_steal4", "返す。たぶんな。"], ["s_steal5", "ガソリンは入ってるな。よし。"], ["s_steal6", "シートが冷てえ。"]], "done": [["s_done1", "あと何軒だ。"], ["s_done2", "最近の煙突は細いんだよ。"], ["s_done3", "いい子にしてたな。たぶん。"], ["s_done4", "配達完了。次。"], ["s_done5", "靴下ぐらい吊っとけ。"], ["s_done6", "起きるなよ、ガキ。"], ["s_done7", "メリークリスマス。寝てろ。"], ["s_done8", "これで少しは取り返した。"], ["s_done9", "よし、入った。"], ["s_done10", "受け取れ。"]], "cops": [["s_cops1", "サイレンがうるせえな。"], ["s_cops2", "クリスマスに仕事熱心だな。"], ["s_cops3", "星が増えたか。ツリーにでも飾っとけ。"], ["s_cops4", "また増えやがった。"], ["s_cops5", "追ってくるな、トナカイじゃあるまいし。"]], "shot": [["s_shot1", "赤い服でよかった。血が目立たねえ。"], ["s_shot2", "サンタ保険は効かねえんだぞ！"], ["s_shot3", "撃つな、中身が割れる！"], ["s_shot4", "当たってる、当たってるって！"]], "kill": [["s_kill1", "悪い子リスト、一人減った。"], ["s_kill2", "先に撃ったのはそっちだ。"], ["s_kill3", "来年のプレゼントは無しだ。"], ["s_kill4", "ほら、静かになった。"]], "boom": [["s_boom1", "メリークリスマス！"], ["s_boom2", "ちょっと派手すぎたか。"], ["s_boom3", "冬の花火もいいもんだ。"], ["s_boom4", "片付けは警察に任せる。"], ["s_boom5", "暖まるな。"], ["s_boom6", "クリスマスカラーだ。赤い。"]], "high": [["s_high1", "いい眺めだ。"], ["s_high2", "高えな。ソリが恋しい。"], ["s_high3", "煙突はどこだ、煙突は。"]], "cache": [["s_cache1", "誰の忘れ物だ？もらっとく。"], ["s_cache2", "屋根の上に荷物か。助かる。"], ["s_cache3", "時間の足しになるな。"]], "medkit": [["s_medkit1", "生き返る。"], ["s_medkit2", "絆創膏で十分だ。"], ["s_medkit3", "まだやれる。"]], "start": [["s_start1", "二十軒だ。夜明けまでに片付ける。"], ["s_start2", "さあ、仕事だ。"], ["s_start3", "ソリは壊れた。車を借りるしかねえ。"]], "half": [["s_half1", "半分だ。悪くねえ。"], ["s_half2", "あと十軒。"]], "almost": [["s_almost1", "あと少しだ。"], ["s_almost2", "もうひと息だ。"]], "morning": [["s_morning1", "朝か。終わったな。"], ["s_morning2", "コーヒーが飲みてえ。"], ["s_morning3", "帰りはどうするかな。"], ["s_morning4", "トナカイども、起きろ。帰るぞ。"], ["s_morning5", "静かな朝だ。"], ["s_morning6", "来年はもっと早く出る。"]], "up": [["s_up1", ""], ["s_up2", ""], ["s_up3", ""], ["s_up4", ""], ["s_up5", ""], ["s_up6", ""]], "hop": [["s_hop1", ""], ["s_hop2", ""], ["s_hop3", ""], ["s_hop4", ""]], "down": [["s_down1", ""], ["s_down2", ""], ["s_down3", ""], ["s_down4", ""]]};
 let santaQuiet = 0, gruntQuiet = 0;
+// one of the later lines for the moment: each is heard once a night; `force` says it whatever else is going on
+function santaLine(kind, chance = 1, force = false) {
+  if (game.mode !== 'play' || !ac) return false;
+  if (!force && (game.clock < santaQuiet || game.home || voiceBusy() || Math.random() > chance)) return false;
+  const pool = SANTA2[kind], ix = draw1('s2_' + kind, pool.length);
+  if (!ix) return false;
+  const [f, text] = pool[ix - 1], len = vox(f, 1.4, SANTA_RATE);
+  if (!len) return false;
+  santaQuiet = game.clock + rand(7, 12); gruntQuiet = game.clock + 2;
+  voiceUntil = ac.currentTime + len + 0.3;
+  toast('「' + text.replace(/。$/, '') + '」', 'say');
+  return true;
+}
+let lastEffort = '';
+function effort(kind) {              // a word of effort as he climbs, hops or lands: no subtitle
+  if (game.clock < gruntQuiet || Math.random() > 0.8) return;
+  const pool = SANTA2[kind].filter((l) => l[0] !== lastEffort);
+  lastEffort = pick(pool)[0];
+  gruntQuiet = game.clock + 0.9;
+  vox(lastEffort, 1.25, SANTA_RATE);
+}
 function santaSound(file, vol) {
   const buf = SND['voice/' + file];
   if (!VOICES || !ac || !buf) return 0;
@@ -1648,6 +1716,7 @@ function grunt(n) {                 // 1-6 pain, 7-8 effort, 9 dying
 }
 // chance is how often the moment produces a line at all; after one, he keeps quiet for a good while
 function santaSays(kind, chance) {
+  if (SANTA2[kind] && Math.random() < 0.65 && santaLine(kind, chance * CHATTY)) return;
   if (game.mode !== 'play' || game.clock < santaQuiet || game.home || voiceBusy() || Math.random() > chance * CHATTY) return;
   const pool = SANTA[kind], ix = draw1('santa_' + kind, pool.length);
   if (!ix) return;                        // he has already said everything he has to say about this
@@ -1708,13 +1777,48 @@ function megaphone() {
   if (ans && Math.random() < 0.65 * CHATTY && once('p' + ans)) santaReply('n_p' + ans, SANTA_P[ans - 1], len * 1000 + 300);
 }
 // two passers-by near Santa exchange a couple of lines: [who speaks first, their voice, text, who answers, voice, text]
-const CONVO = [[1, 'f', 'a', '今年もサンタ、来るかな', 'm', 'x', 'さあな。うち、煙突ないし'], [2, 'm', 'y', '雪、積もりそうだな', 'f', 't', '明日の雪かき、お願いね'], [3, 'f', 't', 'ケーキ、買い忘れた！', 'm', 'x', 'この時間じゃ、もう無理だろ'],
+const CONVO = [[1, 'f', 'a', '今年もサンタ、来るかな', 'm', 'x', 'さあな。うち、煙突ないし'], [2, 'm', 'y', '雪、積もりそうだな', 'f', 't', 'あとで雪かき、お願いね'], [3, 'f', 't', 'ケーキ、買い忘れた！', 'm', 'x', 'この時間じゃ、もう無理だろ'],
   [4, 'm', 'x', 'さっき、パトカー多くなかったか？', 'f', 'a', '物騒ね、クリスマスなのに'], [5, 'f', 'a', 'プレゼント、もう隠した？', 'm', 'y', '車のトランクに入れてある'], [6, 'm', 'y', 'あのサンタ、やけにガタイいいな', 'f', 't', 'しっ、目を合わせないで']];
-let convoBag = null, convoNext = 0;
+const CONVO2 = [[7, "f", "a", "ツリーの飾り、今年も派手ね", "m", "y", "電気代が心配になるな"], [8, "m", "x", "ガソリン、また値上がりしたぞ", "f", "t", "歩けばいいじゃない"], [9, "f", "g", "あの店、もう開いてる？", "m", "z", "まだだろ。早すぎる"], [10, "m", "y", "雪だるま、誰が作ったんだ？", "f", "a", "学校の子たちじゃない？"], [11, "f", "t", "屋台のホットワイン、飲んだ？", "m", "x", "三杯目だ"], [12, "m", "z", "給水塔、また落書きされてたぞ", "f", "g", "元気な子がいるのね"], [13, "f", "a", "サンタって、煙突ない家はどうするの？", "m", "z", "窓じゃないか。知らんけど"], [14, "m", "x", "教会の鐘、鳴らないな", "f", "g", "寒くて凍ってるのよ"], [15, "f", "t", "手袋、片方なくした", "m", "y", "雪が解けたら出てくるさ"], [16, "m", "y", "駐車場、いつも満車だな", "f", "t", "みんな買い物よ、プレゼントの"], [17, "f", "g", "ドーナツ屋、行列だったわ", "m", "x", "並ぶ価値はあるぞ、あそこは"], [18, "m", "z", "寒いな。帰って寝たい", "f", "a", "まだ用事が残ってるでしょ"], [19, "f", "a", "さっき、空に何か光らなかった？", "m", "x", "飛行機だろ。たぶんな"], [20, "m", "y", "子供がまだ起きてるんだ", "f", "g", "そりゃ楽しみで眠れないわよ"]];
+const PED_F2 = ["その白いの、マスク？", "サンタって走るんだ", "握手してください", "ソリ、あそこで壊れてたわよ", "子供が見たら泣くわよ、それ", "ヒゲ、本物？", "今年は遅かったのね", "え、こっち来る"];
+const PED_M2 = ["おう、派手にやってるな", "マスクの下、見せてくれよ", "ソリ、公園に落ちてたぞ", "サンタ、腹減ってないか？", "その袋、重そうだな", "いい体してんな、じいさん", "配達、間に合うのか？", "こっち見んなよ"];
+const MUTTER_F = ["もしもし？今、帰るとこ", "寒っ…", "ケーキ、予約しといてよかった", "あ、雪", "プレゼント、どこに隠そう", "靴、濡れちゃった", "はあ、やっと終わった", "コーヒー飲みたい", "あのツリー、きれい", "早く帰ろ", "電話、出ないなあ", "手が冷たい"];
+const MUTTER_M = ["もしもし？ああ、今向かってる", "さっむ…", "チキン、買い忘れた", "おっと、道が滑るな", "財布、どこやったかな", "腹減ったな", "バス、まだ来ないのか", "ああ、肩が凝る", "いい匂いがするな", "早く風呂に入りたい", "雪かき、面倒だな", "子供、喜ぶかな"];
+const MORNING = [["mo1", "見て見て、外でサンタさんが歩いてるよ！", "k"], ["mo2", "サンタさーん！ありがとー！", "k"], ["mo3", "ママ、サンタさんまだいる！", "k"], ["mo4", "プレゼント、あったよー！", "k"], ["mo5", "サンタさん、朝ごはん食べてく？", "k"], ["mo6", "トナカイさんにもよろしくねー！", "k"], ["mo7", "あら、本当にいたのね", "f"], ["mo8", "こら、窓から乗り出さないの", "f"], ["mo9", "おい、あれ、ニュースに出てた…", "m"], ["mo10", "うちの車、どこ行った？", "m"], ["mo11", "屋根の雪、足跡だらけだぞ", "m"], ["mo12", "ありがとうね、サンタさん", "f"]];
+const PED_MORNING = [["mp1", "おはよう、サンタさん", "f"], ["mp2", "昨日はお疲れさま", "f"], ["mp3", "サイン、もらえます？", "f"], ["mp4", "おはよう。派手な夜だったな", "m"], ["mp5", "あんた、有名人だぞ", "m"], ["mp6", "ゆうべはどうも。子供が喜んでた", "m"]];
+CONVO.push(...CONVO2); PED_F.push(...PED_F2); PED_M.push(...PED_M2);
+let convoBag = null, convoNext = 0, mutterNext = 0, mornNext = 0;
+// somebody near Santa mutters to themselves or into a phone
+function mutter() {
+  if (game.mode !== 'play' || game.free || game.clock < mutterNext || voiceBusy() || game.home || wantedLevel() > 0) return;
+  mutterNext = game.clock + 1.2;
+  const q = peds.find((p) => !p.dead && !(p.panic > 0) && !p.photo && game.clock > (p.said || 0) && Math.hypot(p.x - player.x, p.z - player.z) < 13);
+  if (!q) return;
+  const fem = !!q.fig.userData.female, list = fem ? MUTTER_F : MUTTER_M, n = draw1(fem ? 'mf' : 'mm', list.length);
+  if (!n) return;
+  const len = vox((fem ? 'mf' : 'mm') + n, 1.4 * Math.max(0.4, farVol(q.x, q.z, 40)));
+  if (!len) return;
+  q.said = game.clock + 14; mutterNext = game.clock + rand(7, 12); nextChat = game.clock + 3; voiceUntil = ac.currentTime + len + 0.3;
+  toast('「' + list[n - 1] + '」', 'say');
+}
+// the morning after: children at the windows have seen him, and he has a word to himself now and then
+function morningCall() {
+  if (!game.free || game.mode !== 'play' || game.clock < mornNext || voiceBusy()) return;
+  mornNext = game.clock + 2;
+  if (Math.random() < 0.3) { if (santaLine('morning', 1)) mornNext = game.clock + rand(9, 14); return; }
+  if (player.car || !houses.some((o) => o.home && Math.hypot(o.x - player.x, o.z - player.z) < 26)) return;
+  const n = draw1('morning', MORNING.length);
+  if (!n) return;
+  const [f, text, who] = MORNING[n - 1], len = vox(f, 1.5, who === 'k' ? 1.12 : 1, true);
+  if (!len) return;
+  mornNext = game.clock + rand(8, 13); voiceUntil = ac.currentTime + len + 0.3;
+  toast('「' + text + '」', 'say');
+}
 function pedLine(q, file, text, tag) {
   q.voice = { kind: q.fig.userData.female ? 'sf' : 'sm', tag, rate: 1 }; q.said = game.clock + 16;
   toast('「' + text + '」', 'say');
   const buf = SND['voice/' + file];
+  if (!buf) { const len = vox(file, 1.5 * Math.max(0.35, farVol(q.x, q.z, 45))); if (len) return len; }
   if (!VOICES || !ac || !buf) return 1.2 + text.length * 0.09;
   const src = ac.createBufferSource(), g = ac.createGain();
   src.buffer = buf; g.gain.value = 1.5 * Math.max(0.35, farVol(q.x, q.z, 45));
@@ -1731,7 +1835,7 @@ function convo() {
     const A = near.find((q) => !!q.fig.userData.female === (ga === 'f')), B = A && near.find((q) => q !== A && !!q.fig.userData.female === (gb === 'f') && Math.hypot(q.x - A.x, q.z - A.z) < 18);
     if (!B) continue;
     convoBag.splice(i, 1);
-    convoNext = game.clock + rand(20, 32) / CHATTY; nextChat = game.clock + 7;
+    convoNext = game.clock + rand(11, 18); nextChat = game.clock + 5;
     const lenA = pedLine(A, 'v' + n + 'a', textA, ta);
     if (ac) voiceUntil = ac.currentTime + lenA + 3.5;
     setTimeout(() => { if (game.mode === 'play' && !B.dead && !(B.panic > 0)) { const lenB = pedLine(B, 'v' + n + 'b', textB, tb); if (ac) voiceUntil = ac.currentTime + lenB + 0.3; } else if (ac) voiceUntil = ac.currentTime; }, lenA * 1000 + 350);
@@ -1850,12 +1954,21 @@ function chat(q) {
   nextChat = game.clock + rand(1.4, 2.6) / CHATTY; q.said = game.clock + rand(12, 18);
   if (Math.random() > 0.85 * CHATTY) return;              // some just walk on
   const fem = q.fig.userData.female, v = q.voice || (q.voice = { kind: fem ? 'sf' : 'sm', tag: pick(fem ? ['a', 't', 'g'] : ['x', 'y', 'z']), rate: rand(0.95, 1.05) });
-  const n = draw1(fem ? 'pf' : 'pm', fem ? 12 : 13);
+  if (game.free) {                        // the morning after they greet him
+    const pool = PED_MORNING.filter((l) => (l[2] === 'f') === !!fem && !usedLines.has(l[0]));
+    if (!pool.length) return;
+    const l = pick(pool), len = vox(l[0], 1.5, 1);
+    usedLines.add(l[0]);
+    if (len) { voiceUntil = ac.currentTime + len + 0.3; toast('「' + l[1] + '」', 'say'); }
+    return;
+  }
+  const n = draw1(fem ? 'pf' : 'pm', (fem ? PED_F : PED_M).length);
   if (!n) return;                         // everything has been said already tonight
   toast('「' + (fem ? PED_F : PED_M)[n - 1] + '」', 'say');
   const buf = SND['voice/' + (fem ? 'pf' : 'pm') + n + v.tag], ans = (fem ? REPLY_F : REPLY_M)[n - 1];
   if (fem ? n === 5 : n === 13) startPhoto(q, buf ? buf.duration / v.rate : 1.5);      // "may I take a photo?" - he lets them; the voice is the asker's own, man or woman
-  else if (Math.random() < 0.6 * CHATTY && once('c' + ans)) santaReply('n_c' + ans, SANTA_C[ans - 1], (buf ? buf.duration / v.rate : 1.5) * 1000 + 300);
+  else if (ans && Math.random() < 0.6 * CHATTY && once('c' + ans)) santaReply('n_c' + ans, SANTA_C[ans - 1], (buf ? buf.duration / v.rate : 1.5) * 1000 + 300);
+  if (!buf) { const len = vox((fem ? 'pf' : 'pm') + n, 1.5, v.rate); if (len) voiceUntil = ac.currentTime + len + 0.3; return; }
   if (!VOICES || !ac || !buf) return;
   const src = ac.createBufferSource(), g = ac.createGain();
   voiceTake(buf, v.rate);
@@ -1981,7 +2094,7 @@ function carsCollide() {
       const j2 = -rel * 1.6;
       a.vx -= dx * j2 * wa; a.vz -= dz * j2 * wa; b.vx += dx * j2 * wb; b.vz += dz * j2 * wb;
       if (a.tank !== b.tank && rel < -3) addDamage(a.tank ? b : a, 2);                    // being hit by a tank crushes a car
-      if (rel < -6 && (a === player.car || b === player.car)) { game.shake = Math.min(1, -rel / 20); sfx.bump(); }
+      if (rel < -6 && (a === player.car || b === player.car)) { game.shake = Math.min(1, -rel / 20); sfx.bump(); if (rel < -8) { const o = a === player.car ? b : a; santaLine(o.police ? 'hitCop' : 'hitCar', o.police ? 0.65 : 0.3); } }
     }
   }
 }
@@ -2000,7 +2113,7 @@ function stealLine(c) {
     const left = [2, 3, 4, 5, 6].filter((i) => !usedLines.has('q' + i) && (crew || (i !== 2 && i !== 6)));
     if (left.length) { n = pick(left); usedLines.add('q' + n); }
   }
-  if (!n) return 0;
+  if (!n) { if (Math.random() < 0.45) santaLine('steal', 1); return 0; }
   const len = santaSound('n_q' + n, 1.45);
   toast('「' + STEAL_LINES[n - 1] + '」', 'say');
   santaQuiet = Math.max(santaQuiet, game.clock + 8);
@@ -2191,7 +2304,7 @@ function throwPresent() {
     rx = ex + (h.x - ex) * i / 10; rz = ez + (h.z - ez) * i / 10;
     if (solid(rx, rz)) break;
   }
-  if (Math.random() < 0.4) grunt(7 + Math.floor(Math.random() * 2));
+  effort('up');
   player.climb = { mode: 'up', house: h, t: 0, sx: player.x, sz: player.z, wx, wz, rx, rz, face: Math.atan2(rx - wx || h.x - wx, rz - wz || h.z - wz) };
   sfx.toss();
 }
@@ -2213,9 +2326,11 @@ function leaveRoof(v) {             // off the edge: across to the next roof if 
   if (!t) return jumpDown();
   player.climb = { mode: 'hop', house: t.o, t: 0, sx: player.x, sy: player.y, sz: player.z, rx: t.x, rz: t.z, ry: t.y, T: 0.38 + Math.abs(t.y - player.y) * 0.09, face: Math.atan2(t.x - player.x, t.z - player.z) };
   player.roof = null;
+  effort('hop');
 }
 // stepping past the edge of a roof: drop to the ground just outside the nearest wall
 function jumpDown() {
+  effort('down');
   const h = player.roof, ex = h.w / 2 - Math.abs(player.x - h.x), ez = h.d / 2 - Math.abs(player.z - h.z);
   let gx = player.x, gz = player.z;
   if (ex < ez) gx = h.x + Math.sign(player.x - h.x || 1) * (h.w / 2 + 1.6); else gz = h.z + Math.sign(player.z - h.z || 1) * (h.d / 2 + 1.6);
@@ -2253,7 +2368,7 @@ function updateClimb(dt) {
     x = c.sx + (c.rx - c.sx) * k; z = c.sz + (c.rz - c.sz) * k;
     y = c.sy + (c.ry - c.sy) * k + Math.sin(k * Math.PI) * (1.1 + Math.max(0, c.ry - c.sy) * 0.25);
     pose(santa, 1, -0.5, 0.5);
-    if (k >= 1) { Object.assign(player, { x: c.rx, z: c.rz, rx: c.rx, rz: c.rz, y: c.ry, h: c.face, roof: h, climb: null }); game.shake = 0.1; sfx.thud(); return; }
+    if (k >= 1) { Object.assign(player, { x: c.rx, z: c.rz, rx: c.rx, rz: c.rz, y: c.ry, h: c.face, roof: h, climb: null }); game.shake = 0.1; sfx.thud(); if (h.flat > 9) santaLine('high', 0.5); return; }
   } else if (c.mode === 'drop') {
     const k = c.t / 0.9;
     if (!c.gift) { c.gift = makePresent(); sfx.toss(); }
@@ -2291,6 +2406,8 @@ function delivered(h) {
   dropped.push(p);
   pickTarget();
   if (!game.free && !game.won && game.score >= GOAL) missionDone();
+  else if (!game.free && game.score >= GOAL - 3 && once('almost')) setTimeout(() => santaLine('almost', 1, true), 2200);
+  else if (!game.free && game.score >= GOAL / 2 && game.score < GOAL - 3 && once('half')) setTimeout(() => santaLine('half', 1, true), 2200);
 }
 
 // ---------- input ----------
@@ -2359,6 +2476,7 @@ function start() {
   $('over').classList.add('hidden');
   closeMenu();
   clearTimeout(start.brief); start.brief = setTimeout(() => { if (game.mode === 'play' && !game.free) toast('MISSION — 夜明けまでにプレゼントを ' + GOAL + ' 個届けろ'); }, 700);
+  setTimeout(() => { if (game.mode === 'play' && !game.free) santaLine('start', 1, true); }, 3200);
 }
 // ---------- settings ----------
 function openMenu() {
@@ -2840,7 +2958,7 @@ const bloodMat = new THREE.MeshBasicMaterial({ color: 0x4a070c, transparent: tru
 function killPerson(o, vx, vz, how) {
   if (o.dead) return;
   if (o.hp > 1) { o.hp--; o.stun = 0.45; o.fig.userData.cur = ''; act(o.fig, 'HitRecieve'); return; }          // armoured: takes more than one hit, but staggers
-  blood(o.x, o.z);
+  blood(o.x, o.z); hitCry(o);
   for (let i = 0; i < 5; i++) puff(o.x + rand(-0.3, 0.3), rand(0.9, 1.5), o.z + rand(-0.3, 0.3), 0.55, 0.02, 0.04, rand(0.5, 2.5), 0.3);
   if (o.cop) { const c = o.car; game.crime += 2; c.out--; c.alive--; if (c.alive <= 0) { c.police = false; c.ai = null; } }      // his patrol car is left standing, free to take
   o.dead = true;
@@ -2854,7 +2972,7 @@ function killPerson(o, vx, vz, how) {
   game.kills++; game.crime += 3;
   alarm(o.x, o.z, 28);
   if (game.mode === 'play') toast('ひき逃げ ×' + game.kills, 'bad');
-  sfx.body(); game.shake = Math.max(game.shake, 0.35); if (how !== 'shot' && player.car) santaSays('ranOver', 0.3);
+  sfx.body(); game.shake = Math.max(game.shake, 0.35); if (how !== 'shot' && player.car) santaSays('ranOver', 0.3); else if (how === 'shot') santaLine('kill', 0.25);
 }
 function flyBody(o, dt) {       // thrown through the air, then left lying in the snow
   const f = o.fly;
@@ -3079,6 +3197,7 @@ function disable(c, time, ix, iz) {
 function explode(x, z) {
   let n = 0;
   for (const p of pumps) if (!p.dead && p.fuse < 0 && Math.hypot(p.x - x, p.z - z) < 9) p.fuse = rand(0.15, 0.6);      // petrol pumps nearby go up a moment later
+  if (Math.hypot(x - player.x, z - player.z) < 45) setTimeout(() => santaLine('boom', 0.45), 800);
   for (const c of police) {
     const dx = c.x - x, dz = c.z - z, d = Math.hypot(dx, dz);
     if (!c.police || d > 10) continue;
@@ -3254,7 +3373,7 @@ function updateMedkits(dt, playing) {
     game.hp = 100; game.hurtA = 0;
     ringFx(player.x, player.y + 0.15, player.z, 0x5cff8a, 5); ringFx(player.x, player.y + 0.15, player.z, 0xffffff, 3);
     for (let n = 0; n < 14; n++) puff(player.x + rand(-0.8, 0.8), player.y + rand(0.4, 1.8), player.z + rand(-0.8, 0.8), 0.4, 1, 0.55, rand(2, 6), 0.45);
-    play('medkit', 0.9); pop('hp');
+    play('medkit', 0.9); pop('hp'); santaLine('medkit', 0.45);
     scene.remove(k.g); medkits.splice(i, 1);
     makeMedkit(30);
   }
@@ -3282,7 +3401,7 @@ function updateWeapons(dt, playing) {
       player.weapon = have;
       ringFx(player.x, player.y + 0.15, player.z, w.color, 5); ringFx(player.x, player.y + 0.15, player.z, 0xffffff, 3);       // a flash round Santa and a click as he takes it
       for (let k = 0; k < 14; k++) puff(player.x + rand(-0.8, 0.8), player.y + rand(0.4, 1.8), player.z + rand(-0.8, 0.8), 1, 0.85, 0.4, rand(2, 6), 0.45);
-      play('pickup', 0.9); pop('weapon'); santaSays('gun', 0.35);
+      play('pickup', 0.9); pop('weapon'); if (w.rocket) santaLine('rpg', 0.75); else santaSays('gun', 0.5);
       toast(w.name, 'good');
       note(660, 0, 0.1, 'square', 0.07); note(990, 0.09, 0.16, 'square', 0.07);
       scene.remove(p.g); pickups.splice(i, 1);
@@ -3382,7 +3501,7 @@ function updateTown(dt) {
     c.g.rotation.y += dt * 1.5;
     if (game.mode === 'play' && player.roof === c.roof && Math.hypot(player.x - c.x, player.z - c.z) < 1.8) {
       c.wait = 80; c.g.visible = false;
-      game.time += 8; toast('屋根の荷物　+8s', 'good'); sfx.chime();
+      game.time += 8; toast('屋根の荷物　+8s', 'good'); sfx.chime(); santaLine('cache', 0.6);
       fireworks(c.x, c.g.position.y + 3, c.z);
     }
   }
@@ -3547,6 +3666,7 @@ function introStep() {
   if (introN === 5) { $('intro').classList.add('end'); return; }
   $('intro').querySelector('.pn[data-n="' + introN + '"]').classList.add('on');
   if (introN === 2) play('crash', 0.5);
+  if (introN === 3) setTimeout(() => { if (introOpen()) vox('intro_cry', 0.85, 1.12, true); }, 2500);      // a child somewhere, still waiting
   introT = setTimeout(introStep, INTRO_GAP[introN] * 1000);
 }
 function introTap() { if (introN >= 5) introDone(); else introStep(); }
@@ -3570,7 +3690,7 @@ function begin() {
   introN = 0;
   introT = setTimeout(introStep, INTRO_GAP[0] * 1000);
 }
-try { if (!localStorage.getItem('santaIntro') || /[?&]intro\b/.test(location.search)) for (let n = 1; n <= 4; n++) new Image().src = './assets/comic/p' + n + '.jpg'; } catch (e) {}      // have the panels ready before START is pressed
+try { if (!localStorage.getItem('santaIntro') || /[?&]intro\b/.test(location.search)) for (let n = 1; n <= 4; n++) new Image().src = './assets/comic/p' + n + '.jpg' + (n > 2 ? '?v=2' : ''); } catch (e) {}      // have the panels ready before START is pressed
 $('intro').addEventListener('click', (e) => { if (e.target.id !== 'introSkip' && e.target.id !== 'introGo' && introN < 5) introStep(); });
 $('introSkip').addEventListener('click', introDone);
 $('introGo').addEventListener('click', introDone);
@@ -3675,7 +3795,7 @@ function update(dt) {
   updateEnemies(dt, playing, speed);
   updateWeapons(dt, playing);
   updatePeds(dt, playing, speed);
-  megaphone(); convo();
+  megaphone(); convo(); mutter(); morningCall(); updateAmbient(dt);
   if (game.photo) updatePhoto(dt);
   updateDamage(dt);
 
@@ -3711,7 +3831,11 @@ function update(dt) {
     let t = 1;
     for (let k = 2; k <= 12; k++) {
       const u = k / 12, x = game.camX + (cx - game.camX) * u, z = game.camZ + (cz - game.camZ) * u;
-      if (colliders.some((b) => b.x1 - b.x0 > 3 && x > b.x0 - 0.5 && x < b.x1 + 0.5 && z > b.z0 - 0.5 && z < b.z1 + 0.5)) { t = Math.max(0.15, (k - 1) / 12); break; }
+      // on the ground any building in the way pulls the camera in; up on a roof only one that stands higher than the camera does (he is inside the footprint of the one he stands on)
+      const up = player.roof || (player.climb && player.y > 2), cy = camera.position.y;
+      const hit = up ? roofs.some((o) => o !== player.roof && o !== (player.climb && player.climb.house) && (o.flat ?? o.eave * 2) > cy - 1 && Math.abs(x - o.x) < o.w / 2 + 0.5 && Math.abs(z - o.z) < o.d / 2 + 0.5)
+        : colliders.some((b) => b.x1 - b.x0 > 3 && x > b.x0 - 0.5 && x < b.x1 + 0.5 && z > b.z0 - 0.5 && z < b.z1 + 0.5);
+      if (hit) { t = Math.max(0.15, (k - 1) / 12); break; }
     }
     game.camT += (t - game.camT) * Math.min(1, dt * (t < game.camT ? 25 : 3));
     camera.position.set(game.camX + (cx - game.camX) * game.camT, camera.position.y + (1 - game.camT) * 3.2, game.camZ + (cz - game.camZ) * game.camT);
@@ -3892,4 +4016,4 @@ requestAnimationFrame(frame);
 // for debugging in the console
 $('start').disabled = false;
 $('start').textContent = 'START';
-window.__g = { freeRoam, missionDone, delivered, openMenu, roofs, pumps, caches, colliders, makeFigure, figures, santa, STOUT_POSE, album, snapPhoto, startPhoto, startDawn, hurt, busted, gunModel, makeCar, held, medkits, MODELS, rockets, draw, isFancy: () => fancy, peds, addDamage, pickups, tracers, WEAPONS, game, player, cars, houses, victims, police, keys, use, throwPresent, start, update, renderer, scene, camera };
+window.__g = { vox, santaLine, effort, amb, VOX, cry, mutter, freeRoam, missionDone, delivered, openMenu, roofs, pumps, caches, colliders, makeFigure, figures, santa, STOUT_POSE, album, snapPhoto, startPhoto, startDawn, hurt, busted, gunModel, makeCar, held, medkits, MODELS, rockets, draw, isFancy: () => fancy, peds, addDamage, pickups, tracers, WEAPONS, game, player, cars, houses, victims, police, keys, use, throwPresent, start, update, renderer, scene, camera };
