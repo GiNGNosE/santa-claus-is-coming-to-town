@@ -801,7 +801,49 @@ function waterTower(x, z) {
   const r = { x, z, w: 4.6, d: 4.6, eave: 13.55, flat: 13.55, home: false, bld: true, ladder: true };
   roofs.push(r); makeCache(r, 0.9, -0.6);
 }
+// in the car park: a ramp and, a gap beyond it, a steel deck too high to climb. Only a car going fast enough off the ramp gets up there, and that takes the sports car.
+let RAMP = null, DECK = null;
+function stuntDeck(bx, bz) {
+  const z = bz + 6.5;
+  RAMP = { x0: bx - 11.5, x1: bx - 4.5, z, hw: 2.3, h: 2.6 };
+  DECK = { x: bx + 13, z, w: 11, d: 8.4, y: 7.2 };
+  const L = Math.hypot(RAMP.x1 - RAMP.x0, RAMP.h), m = box(scene, L, 0.16, RAMP.hw * 2, tiled(0xc98a22, ribMap, 4, 4), (RAMP.x0 + RAMP.x1) / 2, RAMP.h / 2 + 0.2, z);
+  m.rotation.z = Math.atan2(RAMP.h, RAMP.x1 - RAMP.x0);
+  for (const a of [-1, 1]) { box(town, 0.2, RAMP.h, 0.2, STEEL, RAMP.x1 - 0.15, RAMP.h / 2 + 0.2, z + a * (RAMP.hw - 0.2)); box(town, 0.2, RAMP.h / 2, 0.2, STEEL, (RAMP.x0 + RAMP.x1) / 2, RAMP.h / 4 + 0.2, z + a * (RAMP.hw - 0.2)); }
+  box(town, DECK.w, 0.3, DECK.d, STEEL, DECK.x, DECK.y - 0.15, DECK.z);
+  box(town, DECK.w - 0.4, 0.08, DECK.d - 0.4, SNOWTOP, DECK.x, DECK.y + 0.04, DECK.z);
+  for (const a of [-1, 1]) for (const b of [-1, 1]) { const px = DECK.x + a * (DECK.w / 2 - 0.4), pz = DECK.z + b * (DECK.d / 2 - 0.4); box(town, 0.4, DECK.y, 0.4, STEEL, px, DECK.y / 2, pz); addCollider(px, pz, 0.3, 0.3); }
+  box(town, 0.14, 0.9, DECK.d, STEEL, DECK.x + DECK.w / 2 - 0.07, DECK.y + 0.45, DECK.z);                              // rails on three sides, open towards the ramp
+  for (const b of [-1, 1]) box(town, DECK.w, 0.9, 0.14, STEEL, DECK.x, DECK.y + 0.45, DECK.z + b * (DECK.d / 2 - 0.07));
+}
+// how high a car is: on the ramp it climbs, off its lip it flies, over the deck it comes down on the deck, anywhere else on the ground
+function carHeight(c, dt) {
+  if (!RAMP || c.heli) return;
+  const y0 = c.y || 0;
+  const onRamp = Math.abs(c.z - RAMP.z) < RAMP.hw && c.x > RAMP.x0 && c.x < RAMP.x1, rampY = onRamp ? ((c.x - RAMP.x0) / (RAMP.x1 - RAMP.x0)) * RAMP.h : 0;
+  const overDeck = Math.abs(c.x - DECK.x) < DECK.w / 2 && Math.abs(c.z - DECK.z) < DECK.d / 2;
+  let floor = 0;
+  if (onRamp && y0 <= rampY + 0.8) floor = rampY;
+  if (overDeck && y0 >= DECK.y - 0.3) {
+    floor = DECK.y;
+    if (y0 > DECK.y + 0.05 && y0 < DECK.y + 5) {                    // coming in over it: the wheels find the deck
+      c.y = DECK.y; c.vy = 0; c.vx *= 0.35; c.vz *= 0.35;
+      if (c === player.car) { game.shake = Math.max(game.shake, 0.6); sfx.bump(); }
+    }
+    c.x = Math.min(c.x, DECK.x + DECK.w / 2 - 2.2); c.z = clamp(c.z, DECK.z - DECK.d / 2 + 1.3, DECK.z + DECK.d / 2 - 1.3);      // the rails hold it
+  }
+  if (c.wasRamp && !onRamp && c.x >= RAMP.x1 && c.vx > 8) c.vy = c.vx * 0.5;       // off the lip
+  c.wasRamp = onRamp && floor > 0;
+  if ((c.y || 0) > floor || c.vy > 0) {
+    c.vy = (c.vy || 0) - 25 * dt; c.y = (c.y || 0) + c.vy * dt;
+    if (c.y <= floor) {
+      if (c.vy < -14) { addDamage(c, Math.min(2.5, (-c.vy - 10) / 6)); if (c === player.car) { game.shake = Math.max(game.shake, 0.7); sfx.bump(); } }
+      c.y = floor; c.vy = 0;
+    }
+  } else { c.y = floor; c.vy = 0; }
+}
 function lotBlock(bx, bz) {
+  stuntDeck(bx, bz);
   box(town, 38, 0.06, 38, TARMAC, bx, 0.235, bz);
   for (const s of [-1, 1]) for (let k = 0; k <= 9; k++) {
     const x = bx - 17 + k * 3;
@@ -1491,7 +1533,7 @@ function reset() {
   clearWeapons();
   player.jy = 0; player.jv = 0;
   for (const c of cars) {
-    Object.assign(c, { damage: 0, fuse: 0, wreck: false, emit: 0, panicT: 0, ai: null });
+    Object.assign(c, { damage: 0, fuse: 0, wreck: false, emit: 0, panicT: 0, ai: null, y: 0, vy: 0, wasRamp: false });
     if (c.route0) { c.prev = c.route0.prev; c.node = c.route0.node; }
     c.body.scale.z = 1; c.body.rotation.x = 0;
     c.mesh.traverse((o) => { if (o.userData.mat) { o.material = o.userData.mat; o.userData.mat = null; } });
@@ -2321,7 +2363,9 @@ function updateCar(c, dt, thr, steer) {
   c.vx = fx * vf + lx * vl; c.vz = fz * vf + lz * vl;
   c.x += c.vx * dt; c.z += c.vz * dt;
   let n = null;
-  if (c.tank) n = resolve(c, CAR_R);
+  carHeight(c, dt);
+  if (c.y > 1) { /* in the air or up on the deck: nothing down there is in its way */ }
+  else if (c.tank) n = resolve(c, CAR_R);
   else {                                      // the body is as wide as a car, not as wide as it is long: three circles down its length
     const sx = Math.sin(c.h), sz = Math.cos(c.h), q = { x: 0, z: 0 };
     for (const off of [1.35, 0, -1.35]) {
@@ -2343,8 +2387,9 @@ function updateCar(c, dt, thr, steer) {
   c.door.rotation.y = c.doorA;
   c.body.rotation.z = clamp(vl * 0.03, -0.25, 0.25);
   if (c.sport) c.lift += ((isRoad(c.x, c.z) ? 0.07 : 0.235) - c.lift) * Math.min(1, dt * 12);      // so low that the kerb-high yards and pavements would swallow its wheels
-  c.mesh.position.set(c.x, c.lift || 0, c.z);
+  c.mesh.position.set(c.x, (c.lift || 0) + (c.y || 0), c.z);
   c.mesh.rotation.y = c.h;
+  if (!c.wreck && RAMP) c.body.rotation.x = c.wasRamp ? -0.35 * Math.sign(Math.cos(c.h - Math.PI / 2)) : c.y > 0.05 && c.y !== DECK.y ? clamp(-(c.vy || 0) * 0.02, -0.4, 0.4) : 0;
   for (const w of c.wheels) {
     w.rotation.x += (vf * dt) / (0.46 * CAR_S);
     if (w.name.includes('front')) w.rotation.y = steer * 0.45;
@@ -2360,7 +2405,7 @@ function carsCollide() {
     const a = cars[i], b = cars[j];
     let dx = b.x - a.x, dz = b.z - a.z;
     const d = Math.hypot(dx, dz), min = CAR_R * 1.8;
-    if (d >= min || d < 1e-4 || (a.heli && a.alt > 2.5) || (b.heli && b.alt > 2.5)) continue;
+    if (d >= min || d < 1e-4 || (a.heli && a.alt > 2.5) || (b.heli && b.alt > 2.5) || Math.abs((a.y || 0) - (b.y || 0)) > 2) continue;
     dx /= d; dz /= d;
     const ma = a.tank ? 25 : 1, mb = b.tank ? 25 : 1, wa = mb / (ma + mb), wb = ma / (ma + mb);      // a tank barely notices a car
     a.x -= dx * (min - d) * wa; a.z -= dz * (min - d) * wa; b.x += dx * (min - d) * wb; b.z += dz * (min - d) * wb;
@@ -2532,6 +2577,7 @@ function use() {
   if (game.mode !== 'play' || player.anim || player.climb) return;
   if (player.roof) return;
   if (player.car && player.car.heli && player.car.alt > 0.6) { player.car.landing = !player.car.landing; return; }      // in the air: E brings it down (or cancels the landing), and he gets out once it has touched down
+  if (player.car && player.car.y > 0.8) return;      // in the air or up on the deck: no getting out
   if (player.car) {
     const c = player.car;
     player.car = null;
@@ -3344,7 +3390,7 @@ function flyBody(o, dt) {       // thrown through the air, then left lying in th
   o.fig.position.set(o.x, f.y, o.z);
 }
 function updatePeds(dt, playing, speed) {
-  const car = playing && player.car && speed > 7 && !(player.car.heli && player.car.alt > 2.5) ? player.car : null;
+  const car = playing && player.car && speed > 7 && !(player.car.heli && player.car.alt > 2.5) && !(player.car.y > 2) ? player.car : null;
   for (const p of peds) {
     if (p.dead) { flyBody(p, dt); continue; }
     if (p.panic > 0) {
@@ -3426,7 +3472,7 @@ function cheatSleigh() {
 const SLEIGH_FACE = -Math.PI / 2, SLEIGH_SEAT = 0.45;                // which way the sleigh model points
 const SECRET = [['NICK', 'ソリで空を飛ぶ', cheatSleigh]];      // not on the board in the church: the code on its back wall leads here
 function runCheat(c) {
-  if (game.mode !== 'play' || !c[2]()) return;
+  if (game.mode !== 'play' || !hasKey || !c[2]()) return;      // the codes mean nothing to anybody who has not been inside the church
   play('pickup', 0.9); game.shake = Math.max(game.shake, 0.2);
   toast('《CHEAT：' + c[1] + '》', 'say');
 }
@@ -3442,7 +3488,7 @@ function cheatLambo() {
   Object.assign(c, { damage: 0, fuse: 0, wreck: false, emit: 0, turbo: 1, boost: false });
   c.body.scale.z = 1; c.body.rotation.x = 0;
   c.mesh.traverse((o) => { if (o.userData.mat) { o.material = o.userData.mat; o.userData.mat = null; } });
-  if (c !== player.car) Object.assign(c, { x: c.home.x, z: c.home.z, h: c.home.h, vx: 0, vz: 0 });      // if he is sitting in it, it is simply made new where it is
+  if (c !== player.car) Object.assign(c, { x: c.home.x, z: c.home.z, h: c.home.h, vx: 0, vz: 0, y: 0, vy: 0 });      // if he is sitting in it, it is simply made new where it is
   return true;
 }
 function cheatTank() {
@@ -3496,11 +3542,35 @@ function tankFire(dt) {
   play('cannon', 1, 0.8); game.shake = Math.max(game.shake, 0.35); game.crime += 1;
 }
 // ---------- the church: step up to its door and you are inside, where somebody has scratched the cheats behind the altar ----------
-let churchArmed = true;
+let churchArmed = true, hasKey = false, keyMesh = null;
+try { hasKey = !!localStorage.getItem('santaKey'); } catch (e) {}
+// the key to the church: it lies up on the deck in the car park once the night's deliveries are done, and whoever drives a car up there keeps it for good
+function churchKey(dt) {
+  if (!DECK) return;
+  if (!keyMesh) {
+    keyMesh = new THREE.Group(); const gold = glow(0xffd24a);
+    mesh(keyMesh, CYL, gold, 0, 0.5, 0).scale.set(0.34, 0.1, 0.34); keyMesh.children[0].rotation.x = Math.PI / 2;
+    box(keyMesh, 0.12, 0.95, 0.1, gold, 0, -0.2, 0); box(keyMesh, 0.3, 0.12, 0.1, gold, 0.15, -0.5, 0); box(keyMesh, 0.22, 0.12, 0.1, gold, 0.11, -0.28, 0);
+    keyMesh.scale.setScalar(1.5); scene.add(keyMesh);
+  }
+  const shown = !hasKey && (game.free || game.won) && game.mode === 'play';
+  keyMesh.visible = shown;
+  if (!shown) return;
+  const kx = DECK.x + 1.5, kz = DECK.z;
+  keyMesh.position.set(kx, DECK.y + 1.6 + Math.sin(game.clock * 2) * 0.15, kz); keyMesh.rotation.y += dt * 2;
+  const c = player.car;
+  if (c && c.y > DECK.y - 1 && Math.hypot(c.x - kx, c.z - kz) < 3.2) {
+    hasKey = true; try { localStorage.setItem('santaKey', '1'); } catch (e) {}
+    play('pickup', 1); ringFx(kx, DECK.y + 0.1, kz, 0xffd24a, 6); game.shake = Math.max(game.shake, 0.3);
+    toast('《教会の鍵を手に入れた》', 'say');
+  }
+}
 function churchCheck() {
-  if (!churchDoor || game.mode !== 'play' || player.car || player.anim || player.climb || player.roof) return;
+  if (!churchDoor || game.mode !== 'play' || player.car || player.anim || player.climb || player.roof) { $('locked').classList.remove('on'); return; }
   const near = Math.abs(player.x - churchDoor.x) < 1.5 && Math.abs(player.z - churchDoor.z) < 1.3;
+  $('locked').classList.toggle('on', near && !hasKey);
   if (!near) { if (Math.hypot(player.x - churchDoor.x, player.z - churchDoor.z) > 3.5) churchArmed = true; return; }
+  if (!hasKey) { if (churchArmed) { churchArmed = false; sfx.no(); } return; }      // locked: the handle rattles
   if (!churchArmed || wantedLevel() >= 2) return;
   churchArmed = false;
   for (const k in keys) keys[k] = false;
@@ -4337,7 +4407,7 @@ function update(dt) {
   updateEnemies(dt, playing, speed);
   updateWeapons(dt, playing);
   updatePeds(dt, playing, speed);
-  megaphone(); convo(); mutter(); morningCall(); waitingKid(); indoor(); adSeen(); chickenTalk(); copNear(); pumpRepair(dt); tankFire(dt); churchCheck(); qrCheck(); fastTalk(dt); if ((game.free || game.won) && !SET.cops && game.crime) game.crime = 0; updateAmbient(dt);
+  megaphone(); convo(); mutter(); morningCall(); waitingKid(); indoor(); adSeen(); chickenTalk(); copNear(); pumpRepair(dt); tankFire(dt); churchCheck(); churchKey(dt); qrCheck(); fastTalk(dt); if ((game.free || game.won) && !SET.cops && game.crime) game.crime = 0; updateAmbient(dt);
   if (game.photo) updatePhoto(dt);
   updateDamage(dt);
 
@@ -4363,7 +4433,7 @@ function update(dt) {
   game.camX += (player.x - game.camX) * kc; game.camZ += (player.z - game.camZ) * kc;
   const camTarget = player.anim ? player.anim.car.h : player.h;
   if (!player.photo) game.camH = angleLerp(game.camH, camTarget, 1 - Math.exp(-4 * dt));      // the camera holds still for the photo, so they can turn and face it
-  const dist = player.car ? 12 + speed * 0.16 : player.anim ? 9.5 : 8.5, flyAlt = player.car && player.car.heli ? player.car.alt : 0, height = (game.bust ? 9.5 : player.car ? 6 : 4.6) + flyAlt * 0.95;   // look down on the arrest so cars do not block the view
+  const dist = player.car ? 12 + speed * 0.16 : player.anim ? 9.5 : 8.5, flyAlt = player.car ? (player.car.heli ? player.car.alt : player.car.y || 0) : 0, height = (game.bust ? 9.5 : player.car ? 6 : 4.6) + flyAlt * 0.95;   // look down on the arrest so cars do not block the view
   const sx = Math.sin(game.camH), sz = Math.cos(game.camH);
   game.shake *= Math.exp(-6 * dt);
   game.quake = (game.quake || 0) * Math.exp(-2.4 * dt);
@@ -4564,4 +4634,4 @@ requestAnimationFrame(frame);
 // for debugging in the console
 $('start').disabled = false;
 $('start').textContent = 'START';
-window.__g = { explode, adHold: () => adHold, CHEATS, runCheat, churchDoor: () => churchDoor, qrSpot: () => qrSpot, CLIPS_ELK, MAX_DAMAGE, chickenSpot: () => chickenSpot, lineCh, screams, adSpots, camera, usedLines, vox, santaLine, santaSays, santaSound, santaCh, grunt, chat, hitCry, peds, amb, VOX, cry, mutter, freeRoam, missionDone, delivered, openMenu, roofs, pumps, caches, colliders, makeFigure, figures, santa, STOUT_POSE, album, snapPhoto, startPhoto, startDawn, hurt, busted, gunModel, makeCar, held, medkits, MODELS, rockets, draw, isFancy: () => fancy, peds, addDamage, pickups, tracers, WEAPONS, game, player, cars, houses, victims, police, keys, use, throwPresent, start, update, renderer, scene, camera };
+window.__g = { explode, stunt: () => ({ RAMP, DECK }), key: (v) => (v === undefined ? hasKey : (hasKey = v)), adHold: () => adHold, CHEATS, runCheat, churchDoor: () => churchDoor, qrSpot: () => qrSpot, CLIPS_ELK, MAX_DAMAGE, chickenSpot: () => chickenSpot, lineCh, screams, adSpots, camera, usedLines, vox, santaLine, santaSays, santaSound, santaCh, grunt, chat, hitCry, peds, amb, VOX, cry, mutter, freeRoam, missionDone, delivered, openMenu, roofs, pumps, caches, colliders, makeFigure, figures, santa, STOUT_POSE, album, snapPhoto, startPhoto, startDawn, hurt, busted, gunModel, makeCar, held, medkits, MODELS, rockets, draw, isFancy: () => fancy, peds, addDamage, pickups, tracers, WEAPONS, game, player, cars, houses, victims, police, keys, use, throwPresent, start, update, renderer, scene, camera };
