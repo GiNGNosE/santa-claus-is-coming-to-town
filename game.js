@@ -1512,7 +1512,7 @@ const SHOUTS_OWNER = [['o1', 'こらー！わしの車！'], ['o2', '泥棒ー�
 let ac = null, engGain = null, engSrc = null, eng12Src = null, engA = null, eng12 = null, sirenGain = null, heliGain = null, radio = null, radioGain = null;
 const SND = {};
 const VOICES = true;       // spoken lines (Japanese, generated with ElevenLabs); set to false for text only
-const BUILD = 69;            // bump when a sound file changes, so browsers do not play a stale copy
+const BUILD = 70;            // bump when a sound file changes, so browsers do not play a stale copy
 const SOUND_FILES = ['amb_town', 'amb_crowd', 'amb_birds', 'car_pass', 'door_open', 'door_close', 'engine', 'engine_v12', 'start', 'thump', 'horn', 'shot_pistol', 'shot_smg', 'shot_shotgun', 'shot_ak', 'rocket', 'crash', 'bodyhit', 'pickup', 'medkit', 'boom1', 'boom2', 'cannon', 'siren', 'heli', 'tick', 'rooster', 'sting', 'shutter', 'voice/n_ph', 'voice/cheese_a', 'voice/cheese_t', 'voice/cheese_g', 'voice/cheese_x', 'voice/cheese_y', 'voice/cheese_z', 'voice/pm13x', 'voice/pm13y', 'voice/pm13z', ...[1, 2, 3, 4, 5, 6, 7, 8].map((i) => 'voice/n_k' + i), 'voice/n_s21', 'voice/n_s22', 'voice/n_s23', 'voice/n_s24', ...[1, 2, 3, 4, 5, 6].map((i) => 'voice/n_q' + i), ...[1, 2, 3, 4, 5].map((i) => 'voice/n_r' + i), ...[1, 2, 3, 4, 5, 6, 7, 8].map((i) => 'voice/n_c' + i), ...Array.from({ length: 10 }, (_, i) => 'voice/mn' + (i + 1)), ...[1, 2, 3, 4, 5, 6, 7, 8, 9].flatMap((i) => ['voice/m' + i, 'voice/n_p' + i]),
   ...[1, 2, 3, 4, 5, 6].flatMap((i) => ['voice/v' + i + 'a', 'voice/v' + i + 'b']),
   ...Array.from({ length: 16 }, (_, i) => ['k', 'j', 'b'].map((v) => 'voice/t' + (i + 1) + v)).flat(), 'voice/p1', 'voice/p2', 'voice/p3', 'voice/p4', 'voice/p5', 'voice/p6', 'voice/p7', 'voice/p8', ...Array.from({ length: 9 }, (_, i) => 'voice/n_g' + (i + 1)), ...Array.from({ length: 20 }, (_, i) => 'voice/n_s' + (i + 1)),
@@ -1681,7 +1681,7 @@ const usedLines = new Set();        // every line already heard in this run: not
 const once = (id) => (usedLines.has(id) ? false : (usedLines.add(id), true));
 const DEAD = { pf: [17], pm: [8, 9, 10, 11, 15, 18, 21], mf: [3, 6], mm: [3], v: [10, 13, 14, 15, 16] };      // lines taken out of the game
 // the lines marked as the best ones on the listening page: still once a night each, but they come up ahead of the rest about three times as readily
-const FAV = new Set(["s_copnear1", "s_kill11", "s_steal3", "s_hitCop5", "s_shot1", "s_start1", "s_start2", "s_start4", "s_done4", "s_done5", "s_done7", "s_done9", "s_done10", "s_done11", "s_done12", "s_done13", "s_half2", "s_almost1", "s_roof1", "s_list2", "s_high1", "s_steal6", "s_steal7", "s_steal8", "s_hitCar1", "s_hitCar2", "s_hitCar3", "s_hitCar6", "s_hitCar7", "s_hitCop1", "s_hitCop2", "s_hitCop3", "s_hitCop4", "s_cops1", "s_cops3", "s_cops5", "s_cops6", "s_list3", "s_shot4", "s_gun3", "s_gun4", "s_rpg1", "s_rpg2", "s_rpg4", "s_kill1", "s_kill3", "s_kill5", "s_kill6", "s_kill7", "s_kill8", "s_kill9", "s_kill10", "s_boom1", "s_boom3", "s_boom4", "s_pump1", "s_ran1", "s_ran2", "s_ran3", "s_list1", "s_hunt2", "s_hunt3", "s_hunt4", "s_hunt5", "s_hunt6", "s_found1", "s_found2", "s_found3", "s_found4", "s_found5", "s_flee1", "s_flee2", "s_flee3", "s_rev1", "s_rev2", "s_turbo1", "s_turbo2", "s_revin1", "s_revin2", "s_revin3", "s_turbo3", "s_revcop1", "s_revcop2", "s_revout1", "s_revboom1", "s_vest1", "s_revsee1", "n_s9", "n_s19", "n_s3", "n_s24", "n_k1", "n_k3", "n_k5", "n_s14", "n_s15", "n_s12", "n_s13", "n_s4", "n_s5", "n_s6", "n_s16", "n_s17", "n_s18", "n_q1", "n_q2", "n_q5", "n_q6", "n_r2", "n_r3", "s_dopa", "s_gaki", "s_morning4", "t14k", "t16k", "intro_cry", "p1", "p3", "p6", "p7", "p8", "in4", "a3", "a4", "a5", "pf23", "pm22", "pm23", "e3m", "e4m", "e5m", "o1", "o2", "o4", "mf1", "mf2", "mf4", "mf5", "mf7", "mf8", "mf9", "mf10", "mf11", "mf12", "mm1", "mm2", "mm4", "mm5", "mm6", "mm7", "mm8", "mm9", "mm10", "mm11", "mm12", "v4a", "v5a", "v20a", "m1", "m2", "m6", "m7", "m8", "m9", "n_p1", "n_p2", "n_p4", "n_p6", "n_p7", "n_p8", "n_p9", "mo1", "mo3", "mo4", "mo5", "mo7", "mp2", "mp3", "mp4", "mp5", "kfc1a", "kfc2k"]);
+const FAV = new Set(["s_copnear1", "s_kill11", "s_steal3", "s_hitCop5", "s_shot1", "s_start1", "s_start2", "s_start4", "s_done4", "s_done5", "s_done7", "s_done9", "s_done10", "s_done11", "s_done12", "s_done13", "s_half2", "s_almost1", "s_roof1", "s_list2", "s_high1", "s_steal6", "s_steal7", "s_steal8", "s_hitCar1", "s_hitCar2", "s_hitCar3", "s_hitCar6", "s_hitCar7", "s_hitCop1", "s_hitCop2", "s_hitCop3", "s_hitCop4", "s_cops1", "s_cops3", "s_cops5", "s_cops6", "s_list3", "s_shot4", "s_gun3", "s_gun4", "s_rpg1", "s_rpg2", "s_rpg4", "s_kill1", "s_kill3", "s_kill5", "s_kill6", "s_kill7", "s_kill8", "s_kill9", "s_kill10", "s_boom1", "s_boom3", "s_boom4", "s_pump1", "s_ran1", "s_ran2", "s_ran3", "s_list1", "s_hunt2", "s_hunt3", "s_hunt4", "s_hunt5", "s_hunt6", "s_found1", "s_found2", "s_found3", "s_found4", "s_found5", "s_flee1", "s_flee2", "s_flee3", "s_rev1", "s_rev2", "s_turbo1", "s_turbo2", "s_revin1", "s_revin2", "s_revin3", "s_turbo3", "s_revcop1", "s_revcop2", "s_revout1", "s_revboom1", "s_vest1", "s_revsee1", "n_s9", "n_s19", "n_s3", "n_s24", "n_k1", "n_k3", "n_k5", "n_s14", "n_s15", "n_s12", "n_s13", "n_s4", "n_s5", "n_s6", "n_s16", "n_s17", "n_s18", "n_q1", "n_q2", "n_q5", "n_q6", "n_r2", "n_r3", "s_dopa", "s_gaki", "s_morning4", "t14k", "t16k", "intro_cry", "p1", "p3", "p6", "p7", "p8", "in4", "a3", "a4", "a5", "v21a", "pm22", "e3m", "e4m", "e5m", "o1", "o2", "o4", "mf1", "mf2", "mf4", "mf5", "mf7", "mf8", "mf9", "mf10", "mf11", "mf12", "mm1", "mm2", "mm4", "mm5", "mm6", "mm7", "mm8", "mm9", "mm10", "mm11", "mm12", "v4a", "v5a", "v20a", "m1", "m2", "m6", "m7", "m8", "m9", "n_p1", "n_p2", "n_p4", "n_p6", "n_p7", "n_p8", "n_p9", "mo1", "mo3", "mo4", "mo5", "mo7", "mp2", "mp3", "mp4", "mp5", "kfc1a", "kfc2k"]);
 const favKey = (name) => Math.random() ** (FAV.has(name) ? 1 / 3 : 1);      // weighted shuffle: sort ascending by this, take from the end
 const favShuffle = (arr, nameOf) => arr.map((v) => [favKey(nameOf(v)), v]).sort((a, b) => a[0] - b[0]).map((e) => e[1]);
 function drawName(key, i) {
@@ -1859,12 +1859,14 @@ const REPLY_F = [1, 6, 4, 1, 5, 2, 3, 7, 7, 6, 5, 8], REPLY_M = [8, 6, 4, 6, 3, 
 function santaReply(file, text, delayMs) {      // he answers once the other voice has finished
   santaQuiet = Math.max(santaQuiet, game.clock + delayMs / 1000 + 18);
   if (ac) voiceUntil = Math.max(voiceUntil, ac.currentTime + delayMs / 1000 + 1.2);
-  setTimeout(() => {
-    if (game.mode !== 'play' || lineOn()) return;
+  const say = (tries) => {
+    if (game.mode !== 'play') return;
+    if ((lineOn() || santaTalking()) && tries > 0) { if (ac) voiceUntil = Math.max(voiceUntil, ac.currentTime + 1); setTimeout(() => say(tries - 1), 300); return; }      // somebody still has the floor: wait, do not drop the answer
     const len = santaSound(file, 1.4);
     if (len) voiceUntil = Math.max(voiceUntil, ac.currentTime + len + 0.3);
-    if (text) toast('「' + text + '」', 'say');
-  }, delayMs);
+    if (text && (len || !VOICES)) toast('「' + text + '」', 'say');
+  };
+  setTimeout(() => say(25), delayMs);
 }
 // the police, through a loudhailer: [file, text, Santa's answer, needs]
 const MEGA = [['n1', 'そこ、止まりなさい！', 0, 'foot'], ['n2', 'そこの赤い服の男、止まりなさい！', 0, 'foot'], ['n3', '前の車、左に寄せて止まりなさい！', 0, 'car'],
@@ -1875,7 +1877,7 @@ const MEGA = [['n1', 'そこ、止まりなさい！', 0, 'foot'], ['n2', 'そ�
   [1, 'そこのサンタ！免許証と、トナカイの登録証を見せなさい！', 1, '', true], [2, 'その車、ソリじゃないだろ！降りなさい！', 2, 'car', true],
   [6, '残業させるな！こっちもクリスマスなんだ！', 6, '', true],
   [7, 'お前のせいで、うちの子がサンタを信じなくなったぞ！', 7, '', true], [8, 'プレゼントを地面に置け！', 4, '', true], [9, 'なんで止まろうとしないんだ！', 9, '', true]];
-const SANTA_P = ['トナカイに登録証なんかあるか！', '今夜はこれがソリだ！', '包囲？ 煙突から出るさ', 'これは子供のだ、触るな！', '1000年これでやってんだよ！', 'お互い様だ。帰って寝ろ！', 'それは親の仕事だろ！', '半分はぬいぐるみだ！', 'みんなに夢を届けてるんだよ！'];      // to the police
+const SANTA_P = ['トナカイに登録証なんかあるか！', '今夜はこれがソリだ！', '包囲？ 煙突から出るさ', 'これは子供のだ、触るな！', '1000年これでやってんだよ！', 'お互い様だ。帰って寝ろ！', 'それは自分のせいだろ！', '半分はぬいぐるみだ！', 'みんなに夢を届けてるんだよ！'];      // to the police
 let megaBag = null, megaNext = 0, megaCurve = null;
 function megaphone() {
   if (game.mode !== 'play' || game.clock < megaNext || voiceBusy() || game.home || wantedLevel() < 1 || !game.visible) return;
@@ -1899,14 +1901,14 @@ function megaphone() {
     src.connect(hp).connect(pk).connect(ws).connect(lp).connect(g).connect(mix.voice); src.start();
     voiceTake(buf, 1); lineTake(src, buf.duration); len = buf.duration;
   }
-  if (ans && Math.random() < 0.65 * CHATTY && once('p' + ans)) santaReply('n_p' + ans, SANTA_P[ans - 1], len * 1000 + 300);
+  if (ans) santaReply('n_p' + ans, SANTA_P[ans - 1], len * 1000 + 300);
 }
 // two passers-by near Santa exchange a couple of lines: [who speaks first, their voice, text, who answers, voice, text]
 const CONVO = [[1, 'f', 'a', '今年もサンタ、来るかな', 'm', 'x', 'さあな。うち、煙突ないし'], [2, 'm', 'y', '雪、積もりそうだな', 'f', 't', 'あとで雪かき、お願いね'], [3, 'f', 't', 'ケーキ、買い忘れた！', 'm', 'x', 'この時間じゃ、もう無理だろ'],
   [4, 'm', 'x', 'さっき、パトカー多くなかったか？', 'f', 'a', '物騒ね、クリスマスなのに'], [5, 'f', 'a', 'プレゼント、もう隠した？', 'm', 'y', '車のトランクに入れてある']];
-const CONVO2 = [[7, "f", "a", "ツリーの飾り、今年も派手ね", "m", "y", "電気代が心配になるな"], [8, "m", "x", "ガソリン、また値上がりしたぞ", "f", "t", "歩けばいいじゃない"], [10, "m", "y", "雪だるま、誰が作ったんだ？", "f", "a", "学校の子たちじゃない？"], [11, "f", "t", "屋台のホットワイン、飲んだ？", "m", "x", "3杯目だ"], [12, "m", "z", "給水塔、また落書きされてたぞ", "f", "g", "元気な子がいるのね"], [13, "f", "a", "サンタって、煙突ない家はどうするの？", "m", "z", "窓じゃないか。知らんけど"], [14, "m", "x", "教会の鐘、鳴らないな", "f", "g", "寒くて凍ってるのよ"], [15, "f", "t", "手袋、片方なくした", "m", "y", "雪が解けたら出てくるさ"], [16, "m", "y", "駐車場、いつも満車だな", "f", "t", "みんな買い物よ、プレゼントの"], [17, "f", "g", "ドーナツ屋、行列だったわ", "m", "x", "並ぶ価値はあるぞ、あそこは"], [18, "m", "z", "寒いな。帰って寝たい", "f", "a", "まだ用事が残ってるでしょ"], [19, "f", "a", "さっき、空に何か光らなかった？", "m", "x", "飛行機だろ。たぶんな"], [20, "m", "y", "子供がまだ起きてるんだ", "f", "g", "そりゃ楽しみで眠れないわよ"]];
-const PED_F2 = ["その白いの、マスク？", "サンタって走るんだ", "握手してください", "ソリ、あそこで壊れてたわよ", "子供が見たら泣くわよ、それ", "ヒゲ、本物？", "今年は遅かったのね", "え、こっち来る", "あれ、不法侵入するって話題のTikTokで有名なサンタじゃない？", "え？ちょっと待って？今サンタが走ってんだけど、動画撮りたいんだけど", "ちょっと待って？サンタ爆走してんだけどw"];
-const PED_M2 = ["おう、派手にやってるな", "マスクの下、見せてくれよ", "ソリ、公園に落ちてたぞ", "サンタ、腹減ってないか？", "その袋、重そうだな", "いい体してんな、じいさん", "配達、間に合うのか？", "こっち見んなよ", "何でこいつコスプレしてんの？", "じじぃなのによくあんなに走れるよな"];
+const CONVO2 = [[7, "f", "a", "ツリーの飾り、今年も派手ね", "m", "y", "電気代が心配になるな"], [8, "m", "x", "ガソリン、また値上がりしたぞ", "f", "t", "歩けばいいじゃない"], [10, "m", "y", "雪だるま、誰が作ったんだ？", "f", "a", "学校の子たちじゃない？"], [11, "f", "t", "屋台のホットワイン、飲んだ？", "m", "x", "3杯目だ"], [12, "m", "z", "給水塔、また落書きされてたぞ", "f", "g", "元気な子がいるのね"], [13, "f", "a", "サンタって、煙突ない家はどうするの？", "m", "z", "窓じゃないか。知らんけど"], [14, "m", "x", "教会の鐘、鳴らないな", "f", "g", "寒くて凍ってるのよ"], [15, "f", "t", "手袋、片方なくした", "m", "y", "雪が解けたら出てくるさ"], [16, "m", "y", "駐車場、いつも満車だな", "f", "t", "みんな買い物よ、プレゼントの"], [17, "f", "g", "ドーナツ屋、行列だったわ", "m", "x", "並ぶ価値はあるぞ、あそこは"], [18, "m", "z", "寒いな。帰って寝たい", "f", "a", "まだ用事が残ってるでしょ"], [19, "f", "a", "さっき、空に何か光らなかった？", "m", "x", "飛行機だろ。たぶんな"], [20, "m", "y", "子供がまだ起きてるんだ", "f", "g", "そりゃ楽しみで眠れないわよ"], [21, "f", "a", "ちょっと待って？サンタ爆走してんだけどw", "m", "y", "じじぃなのによくあんなに走れるよな"]];
+const PED_F2 = ["その白いの、マスク？", "サンタって走るんだ", "握手してください", "ソリ、あそこで壊れてたわよ", "子供が見たら泣くわよ、それ", "ヒゲ、本物？", "今年は遅かったのね", "え、こっち来る", "あれ、不法侵入するって話題のTikTokで有名なサンタじゃない？", "え？ちょっと待って？今サンタが走ってんだけど、動画撮りたいんだけど"];
+const PED_M2 = ["おう、派手にやってるな", "マスクの下、見せてくれよ", "ソリ、公園に落ちてたぞ", "サンタ、腹減ってないか？", "その袋、重そうだな", "いい体してんな、じいさん", "配達、間に合うのか？", "こっち見んなよ", "何でこいつコスプレしてんの？"];
 const MUTTER_F = ["もしもし？今、帰るとこ", "寒っ…", "ケーキ、予約しといてよかった", "あ、雪", "プレゼント、どこに隠そう", "靴、濡れちゃった", "はあ、やっと終わった", "コーヒー飲みたい", "あのツリー、きれい", "早く帰ろ", "電話、出ないなあ", "手が冷たい"];
 const MUTTER_M = ["もしもし？ああ、今向かってる", "さっむ…", "チキン、買い忘れた", "おっと、道が滑るな", "財布、どこやったかな", "腹減ったな", "バス、まだ来ないのか", "ああ、肩が凝る", "いい匂いがするな", "早く風呂に入りたい", "雪かき、面倒だな", "子供、喜ぶかな"];
 const MORNING = [["mo1", "見て見て、外でサンタさんが歩いてるよ！", "k"], ["mo2", "サンタさーん！ありがとー！", "k"], ["mo3", "ママ、サンタさんまだいる！", "k"], ["mo4", "プレゼント、あったよー！", "k"], ["mo5", "サンタさん、朝ごはん食べてく？", "k"], ["mo6", "トナカイさんにもよろしくねー！", "k"], ["mo7", "あら、本当にいたのね", "f"], ["mo8", "こら、窓から乗り出さないの", "f"], ["mo9", "おい、あれ、ニュースに出てた…", "m"], ["mo10", "うちの車、どこ行った？", "m"], ["mo11", "屋根の雪、足跡だらけだぞ", "m"], ["mo12", "ありがとうね、サンタさん", "f"]];
@@ -2044,7 +2046,12 @@ function convo() {
     convoNext = game.clock + rand(11, 18); nextChat = game.clock + 5;
     const lenA = pedLine(A, 'v' + n + 'a', textA, ta);
     if (ac) voiceUntil = ac.currentTime + lenA + 3.5;
-    setTimeout(() => { if (game.mode === 'play' && !B.dead && !(B.panic > 0) && !talking(B) && !lineOn()) { const lenB = pedLine(B, 'v' + n + 'b', textB, tb); if (ac) voiceUntil = ac.currentTime + lenB + 0.3; } else if (ac) voiceUntil = ac.currentTime; }, lenA * 1000 + 350);
+    const answer = (tries) => {      // the second half always follows: it waits if somebody is still talking, and is only lost if the speaker is dead
+      if (game.mode !== 'play' || B.dead) { if (ac) voiceUntil = ac.currentTime; return; }
+      if ((talking(B) || lineOn()) && tries > 0) { if (ac) voiceUntil = Math.max(voiceUntil, ac.currentTime + 1); setTimeout(() => answer(tries - 1), 300); return; }
+      const lenB = pedLine(B, 'v' + n + 'b', textB, tb); if (ac) voiceUntil = ac.currentTime + lenB + 0.3;
+    };
+    setTimeout(() => answer(20), lenA * 1000 + 350);
     return;
   }
 }
