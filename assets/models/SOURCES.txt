@@ -1,0 +1,19 @@
+3D models from Sketchfab, each licensed CC-BY-4.0 (http://creativecommons.org/licenses/by/4.0/). Reduced in size and converted for the game.
+
+police.glb : "POLICE CAR - LOW POLY" by Jasmin Daniel (https://sketchfab.com/jasmin.daniel) - https://sketchfab.com/3d-models/police-car-low-poly-0f5b12ea1f474887b9664fd7a171c17a - CC-BY-4.0
+priora.glb : "LADA Priora VAZ sedan" by EREMA_GEP (https://sketchfab.com/EREMA_GEP) - https://sketchfab.com/3d-models/lada-priora-vaz-sedan-b6522aae5ada4911acbf5b446d6bcc51 - CC-BY-4.0
+vaz.glb : "LADA VAZ 2107" by dograaman999 (https://sketchfab.com/dograaman999) - https://sketchfab.com/3d-models/lada-vaz-2107-08919ffc20a149e487165902114e1e91 - CC-BY-4.0
+ak.glb : "AK-47  - Game Ready Assault Rifle Weapon" by Billy Jackman (https://sketchfab.com/billyjackman3d) - https://sketchfab.com/3d-models/ak-47-game-ready-assault-rifle-weapon-dc58144409534abbb60970638d171f9f - CC-BY-4.0
+uzi.glb : "UZI" by creationwasteland (https://sketchfab.com/creationwasteland) - https://sketchfab.com/3d-models/uzi-fde60adc8aff4c61b6a8bea1f9e0743f - CC-BY-4.0
+shotgun.glb : "Remington 870 Shotgun" by Milin Andrei (https://sketchfab.com/milinam2002) - https://sketchfab.com/3d-models/remington-870-shotgun-6db0ad4764d14eee8f063eea3600071b - CC-BY-4.0
+rpg.glb : "RPG 7 ( Free Model )" by javadbayat (https://sketchfab.com/javadbayat) - https://sketchfab.com/3d-models/rpg-7-free-model-99c0af8a1803490a86edc48cd3bfc700 - CC-BY-4.0
+glock.glb : "Glock-17" by 5Nikitos5 (https://sketchfab.com/5Nikitos5) - https://sketchfab.com/3d-models/glock-17-aeb171380b2b490c80aa04b4ee1a9366 - CC-BY-4.0
+house_a.glb : "American House" by AleixoAlonso (https://sketchfab.com/AleixoAlonso) - https://sketchfab.com/3d-models/american-house-798ffaeadacf4e08a2665785422fb45d - CC-BY-4.0 (interior removed, simplified)
+house_b.glb : "House: "May-Flower" (Design 371)" by AleixoAlonso (https://sketchfab.com/AleixoAlonso) - https://sketchfab.com/3d-models/house-may-flower-design-371-9784bb9cec634ccb911b889ef5cb1c57 - CC-BY-4.0 (interior removed, simplified)
+house_c.glb : "House: "May-Flower" (Design 39)" by AleixoAlonso (https://sketchfab.com/AleixoAlonso) - https://sketchfab.com/3d-models/house-may-flower-design-39-1ff9aaa72bc24037ac3e3e08c9a35e33 - CC-BY-4.0 (interior removed, simplified)
+humans/santa.glb : "hatch santa" by nitwit.friends (https://sketchfab.com/nitwit.friends) - https://sketchfab.com/3d-models/hatch-santa-435ed878c3654ef9af1bf2b8b3d34f4f - CC-BY-4.0 (recoloured with a mask, beard hidden, sack added, re-encoded)
+humans/mx_man1.glb : "Bearded man - Low poly animated" by Agor_2012 (https://sketchfab.com/Agor_) - https://sketchfab.com/3d-models/bearded-man-low-poly-animated-5718a53d18a142f686b1d9f02a637773 - CC-BY-4.0 (re-encoded, with its own animations; recoloured clothing on some)
+humans/mx_man2.glb : ".Fuse Civilian 1" by Leonardo Carvalho (https://sketchfab.com/livrosparacriancas) - https://sketchfab.com/3d-models/fuse-civilian-1-6fc4bddf4d364e6b9fa2f050011e03ce - CC-BY-4.0 (re-encoded, simplified; recoloured clothing on some)
+humans/mx_woman1.glb : ".Fuse Woman 1" by Leonardo Carvalho (https://sketchfab.com/livrosparacriancas) - https://sketchfab.com/3d-models/fuse-woman-1-c6436897da494b4e8e1f8188aea620c6 - CC-BY-4.0 (re-encoded, simplified; recoloured clothing on some)
+humans/mx_cop.glb : "Police Officer(офицер полиции) 3d model rigged" by takovojmark013 (https://sketchfab.com/takovojmark013) - https://sketchfab.com/3d-models/police-officer-3d-model-rigged-81ee53c022e742a99ddaaae874481312 - CC-BY-4.0 (re-encoded; recoloured clothing on some)
+humans/mx_swat.glb : "S.W.A.T Operator Cop - Game Ready [ANIMATED]" by Sihgames (https://sketchfab.com/sihagames) - https://sketchfab.com/3d-models/swat-operator-cop-game-ready-animated-1b30188ed90449fea1777bb17637f54c - CC-BY-4.0 (re-encoded, simplified; recoloured clothing on some)

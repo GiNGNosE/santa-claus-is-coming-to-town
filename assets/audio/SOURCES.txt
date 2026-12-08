@@ -1,0 +1,9 @@
+Sound effects: car sounds from the PSX Style Cars pack by GGBot; bangs from '25 CC0 bang / firework SFX'; siren from 'Sirens and Alarm Noise'; helicopter from 'Helicopter Sounds' - all CC0, OpenGameArt.
+Radio: recordings by the United States Air Force Band (public domain, via Wikimedia Commons): We Wish You a Merry Christmas; Good King Wenceslas and His Merry Band; O Christmas Tree.
+Voices (assets/audio/voice): generated with ElevenLabs (elevenlabs.io), free plan - non-commercial use, attribution required and shown on the title screen.
+Female characters: Animated Woman models by Quaternius (CC0, via poly.pizza).
+
+Sound effects (doors, engine, start, thump, horn, shot_*, rocket, crash, bodyhit, pickup, medkit, boom1, boom2, cannon, siren, heli): generated with ElevenLabs sound effects (elevenlabs.io), free plan - non-commercial use, attribution on the title screen. They replace the earlier OpenGameArt recordings of the same names.
+
+Menu music (housetop.mp3): "Up on a Housetop" by Kevin MacLeod (incompetech.com), licensed under Creative Commons: By Attribution 3.0 (http://creativecommons.org/licenses/by/3.0/), via Wikimedia Commons. Level-adjusted and re-encoded.
+Sad ending music (sad.mp3): "Silent Night" by Kevin MacLeod (incompetech.com), licensed under Creative Commons: By Attribution 3.0 (http://creativecommons.org/licenses/by/3.0/), via Wikimedia Commons. Level-adjusted and re-encoded.

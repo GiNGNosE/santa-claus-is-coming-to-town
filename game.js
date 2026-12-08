@@ -1,0 +1,3232 @@
+// Santa Claus is Coming to Town ― a small original arcade game: steal cars, deliver presents before dawn.
+import * as THREE from 'three';
+import { mergeGeometries } from './vendor/BufferGeometryUtils.js';
+import { EffectComposer } from './vendor/jsm/postprocessing/EffectComposer.js';
+import { RenderPass } from './vendor/jsm/postprocessing/RenderPass.js';
+import { UnrealBloomPass } from './vendor/jsm/postprocessing/UnrealBloomPass.js';
+import { OutputPass } from './vendor/jsm/postprocessing/OutputPass.js';
+import { GLTFLoader } from './vendor/jsm/loaders/GLTFLoader.js';
+import { OBJLoader } from './vendor/jsm/loaders/OBJLoader.js';
+import { clone as cloneSkinned } from './vendor/jsm/utils/SkeletonUtils.js';
+
+// ---------- constants ----------
+const N = 5, BLOCK = 40, ROAD = 14, PITCH = BLOCK + ROAD;
+const HALF = (N * PITCH + ROAD) / 2;          // half size of the town
+const START_TIME = 80, THROW_RANGE = 24;
+const rand = (a, b) => a + Math.random() * (b - a);
+const pick = (a) => a[Math.floor(Math.random() * a.length)];
+const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+const smooth = (t) => { t = clamp(t, 0, 1); return t * t * (3 - 2 * t); };
+const $ = (id) => document.getElementById(id);
+
+// ---------- renderer / scene ----------
+const canvas = $('c');
+const renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
+renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+const scene = new THREE.Scene();
+const SKY = 0x0d1838;
+scene.background = new THREE.Color(SKY);
+renderer.toneMapping = THREE.ACESFilmicToneMapping;
+renderer.toneMappingExposure = 1.25;
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+scene.fog = new THREE.Fog(SKY, 70, 290);
+const camera = new THREE.PerspectiveCamera(58, 1, 0.5, 700);
+
+const hemi = new THREE.HemisphereLight(0x9fb4ff, 0x4a5470, 1.45);
+scene.add(hemi);
+const moonLight = new THREE.DirectionalLight(0xcfdcff, 1.5);
+moonLight.castShadow = true;       // the shadow box follows the player (see update)
+moonLight.shadow.mapSize.set(2048, 2048);
+Object.assign(moonLight.shadow.camera, { left: -75, right: 75, top: 75, bottom: -75, near: 10, far: 260 });
+moonLight.shadow.bias = -0.0006; moonLight.shadow.normalBias = 0.6;
+scene.add(moonLight.target);
+moonLight.position.set(-60, 100, 40);
+scene.add(moonLight);
+
+const headlight = new THREE.SpotLight(0xfff0c8, 0, 70, 0.55, 0.6, 1.2);
+scene.add(headlight, headlight.target);
+
+// ---------- helpers ----------
+const BOX = new THREE.BoxGeometry(1, 1, 1);
+const ROOF_HIP = new THREE.ConeGeometry(1, 1, 4).rotateY(Math.PI / 4);
+// triangular prism: ridge along z, base at y=-0.5, apex at y=1, width 1.732
+const ROOF_GABLE = new THREE.CylinderGeometry(1, 1, 1, 3).rotateX(-Math.PI / 2);
+const CONE = new THREE.ConeGeometry(1, 1, 8);
+const CYL = new THREE.CylinderGeometry(1, 1, 1, 10);
+const BALL = new THREE.SphereGeometry(1, 12, 8);
+const TORUS = new THREE.TorusGeometry(0.4, 0.13, 6, 14);
+
+const mats = new Map();
+function lam(color) {
+  if (!mats.has(color)) mats.set(color, new THREE.MeshLambertMaterial({ color }));
+  return mats.get(color);
+}
+function glow(color) {
+  const k = 'g' + color;
+  if (!mats.has(k)) { const m = new THREE.MeshBasicMaterial({ color }); m.color.multiplyScalar(1.3); mats.set(k, m); }   // brighter than white, so it blooms
+  return mats.get(k);
+}
+function paint(color) {            // glossy car paint
+  const k = 'p' + color;
+  if (!mats.has(k)) mats.set(k, new THREE.MeshPhongMaterial({ color, specular: 0x7f8ea8, shininess: 80 }));
+  return mats.get(k);
+}
+// ---------- procedural textures ----------
+function canvasTex(size, draw, repeat) {
+  const c = document.createElement('canvas');
+  c.width = c.height = size;
+  draw(c.getContext('2d'), size);
+  const t = new THREE.CanvasTexture(c);
+  t.colorSpace = THREE.SRGBColorSpace;
+  if (repeat) { t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(repeat, repeat); t.anisotropy = 8; }
+  return t;
+}
+const speckle = (g, n, size, colors, max) => {
+  for (let i = 0; i < n; i++) { g.fillStyle = pick(colors); g.globalAlpha = rand(0.05, max); g.fillRect(rand(0, size), rand(0, size), rand(1, 3), rand(1, 3)); }
+  g.globalAlpha = 1;
+};
+const TEX = {
+  asphalt: canvasTex(512, (g, n) => {          // wet tarmac with grit and streaks of slush
+    g.fillStyle = '#c4c4c4'; g.fillRect(0, 0, n, n);
+    speckle(g, 9000, n, ['#000', '#222', '#fff'], 0.35);
+    for (let i = 0; i < 26; i++) { g.strokeStyle = '#fff'; g.globalAlpha = rand(0.04, 0.14); g.lineWidth = rand(2, 14); g.beginPath(); const y = rand(0, n); g.moveTo(0, y); g.bezierCurveTo(n / 3, y + rand(-30, 30), (2 * n) / 3, y + rand(-30, 30), n, y); g.stroke(); }
+    g.globalAlpha = 1;
+  }, 1),
+  snow: canvasTex(512, (g, n) => {             // soft drifts and the odd sparkle
+    g.fillStyle = '#fff'; g.fillRect(0, 0, n, n);
+    for (let i = 0; i < 60; i++) { const x = rand(0, n), y = rand(0, n), r = rand(30, 110), gr = g.createRadialGradient(x, y, 0, x, y, r); gr.addColorStop(0, 'rgba(150,170,215,0.16)'); gr.addColorStop(1, 'rgba(150,170,215,0)'); g.fillStyle = gr; g.fillRect(x - r, y - r, r * 2, r * 2); }
+    speckle(g, 2500, n, ['#8fa6d0', '#ffffff'], 0.3);
+  }, 90),
+  siding: canvasTex(256, (g, n) => {           // weatherboard with grime near the ground
+    g.fillStyle = '#fff'; g.fillRect(0, 0, n, n);
+    for (let y = 0; y < n; y += n / 14) { g.fillStyle = 'rgba(0,0,0,0.22)'; g.fillRect(0, y, n, 2); g.fillStyle = 'rgba(255,255,255,0.25)'; g.fillRect(0, y + 2, n, 1); }
+    const gr = g.createLinearGradient(0, n * 0.6, 0, n); gr.addColorStop(0, 'rgba(40,40,50,0)'); gr.addColorStop(1, 'rgba(40,40,50,0.3)'); g.fillStyle = gr; g.fillRect(0, 0, n, n);
+    speckle(g, 1500, n, ['#000', '#fff'], 0.12);
+  }, 0),
+  roof: canvasTex(256, (g, n) => {             // rows of tiles
+    g.fillStyle = '#fff'; g.fillRect(0, 0, n, n);
+    for (let y = 0; y < n; y += n / 16) { g.fillStyle = 'rgba(0,0,0,0.3)'; g.fillRect(0, y, n, 2); for (let x = (y / (n / 16)) % 2 ? 0 : n / 24; x < n; x += n / 12) g.fillRect(x, y, 1, n / 16); }
+  }, 0),
+  brick: canvasTex(128, (g, n) => {            // courses of brick for the chimneys
+    g.fillStyle = '#d8d0c8'; g.fillRect(0, 0, n, n);
+    for (let r = 0; r < 8; r++) for (let c = -1; c < 4; c++) { g.fillStyle = pick(['#c06a52', '#b25c46', '#c9755c', '#a8523e']); g.fillRect(c * 32 + (r % 2 ? 16 : 0) + 1, r * 16 + 1, 30, 14); }
+  }, 1),
+  bandana: canvasTex(128, (g, n) => {          // white cotton with a grey paisley print
+    g.fillStyle = '#f1efe9'; g.fillRect(0, 0, n, n);
+    for (let i = 0; i < 46; i++) {
+      const x = rand(0, n), y = rand(0, n), r = rand(3, 7), a = rand(0, 6.28);
+      g.save(); g.translate(x, y); g.rotate(a);
+      g.strokeStyle = 'rgba(70,78,96,' + rand(0.45, 0.8) + ')'; g.lineWidth = 1.1;
+      g.beginPath(); g.moveTo(0, -r); g.bezierCurveTo(r * 1.1, -r, r * 1.1, r * 0.8, 0, r); g.bezierCurveTo(-r * 0.5, r * 0.5, -r * 0.3, -r * 0.3, 0, -r); g.stroke();
+      g.fillStyle = 'rgba(70,78,96,0.6)'; g.fillRect(-0.8, -0.8, 1.6, 1.6);
+      g.restore();
+    }
+    speckle(g, 500, n, ['#5a6070', '#ffffff'], 0.18);
+  }, 2),
+  cloth: canvasTex(128, (g, n) => {            // coarse weave for the sack
+    g.fillStyle = '#fff'; g.fillRect(0, 0, n, n);
+    for (let i = 0; i < n; i += 4) { g.fillStyle = 'rgba(0,0,0,' + rand(0.05, 0.22) + ')'; g.fillRect(i, 0, 2, n); g.fillStyle = 'rgba(0,0,0,' + rand(0.05, 0.2) + ')'; g.fillRect(0, i, n, 2); }
+    speckle(g, 900, n, ['#000', '#fff'], 0.2);
+  }, 3),
+  dot: canvasTex(64, (g, n) => {               // soft round sprite for snowflakes, smoke and sparks
+    const gr = g.createRadialGradient(n / 2, n / 2, 0, n / 2, n / 2, n / 2); gr.addColorStop(0, 'rgba(255,255,255,1)'); gr.addColorStop(0.5, 'rgba(255,255,255,0.6)'); gr.addColorStop(1, 'rgba(255,255,255,0)');
+    g.fillStyle = gr; g.fillRect(0, 0, n, n);
+  }, 0),
+  sky: canvasTex(256, (g, n) => {              // night sky, paler towards the horizon
+    const gr = g.createLinearGradient(0, 0, 0, n); gr.addColorStop(0, '#040816'); gr.addColorStop(0.55, '#0e1a3c'); gr.addColorStop(1, '#27365e');
+    g.fillStyle = gr; g.fillRect(0, 0, n, n);
+  }, 0),
+};
+scene.background = TEX.sky;
+scene.fog.color.set(0x1a274a);
+
+function box(parent, w, h, d, mat, x, y, z) {
+  const m = new THREE.Mesh(BOX, mat);
+  m.scale.set(w, h, d);
+  m.position.set(x, y, z);
+  parent.add(m);
+  return m;
+}
+function mesh(parent, geo, mat, x, y, z) {
+  const m = new THREE.Mesh(geo, mat);
+  m.position.set(x, y, z);
+  parent.add(m);
+  return m;
+}
+const SNOW = 0xf2f6ff;
+
+// ---------- models (all CC0) ----------
+// houses: Family House Collection by drummyfish · cars: PSX Style Cars by GGBot
+// people: animated characters by Quaternius · trees and props: Kenney Holiday Kit
+const MODELS = {}, MAT = {}, CLIPS = {}, CLIPS_F = {}, CLIPS_S = {}, CLIPS_M1 = {};      // CLIPS_M1: the bearded passer-by's own set (walk, run, idle, death...)
+// realistic townspeople and police, all on the same kind of skeleton as the stout Santa (credits in assets/models/SOURCES.txt)
+const MX = ['mx_man1', 'mx_man2', 'mx_woman1', 'mx_cop', 'mx_swat'], MX_PEDS = ['mx_man1', 'mx_man2', 'mx_man2', 'mx_woman1', 'mx_woman1'];      // CLIPS_S: the stout Santa's own walk, run, wave and standing loop      // CLIPS_F: the same moves made for the women's skeleton, whose arms rest differently
+const HUMANS = [];      // the earlier stylised townspeople are no longer loaded: everyone is one of the MX characters below
+const CAR_MODELS = ['Car', 'Car2', 'Car3', 'Car4', 'Car5', 'Car5_Police', 'Car5_Taxi', 'Car8', 'Wheel'];
+const texLoader = new THREE.TextureLoader();
+function tex(url, pixelated) {
+  const t = texLoader.load(url);
+  t.colorSpace = THREE.SRGBColorSpace;
+  if (pixelated) t.magFilter = THREE.NearestFilter; else t.anisotropy = 8;
+  return t;
+}
+// lets snow lie on every surface that faces upwards (roofs, bonnets), whatever the texture underneath
+function snowify(mat, lo, hi) {
+  mat.onBeforeCompile = (sh) => {
+    sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying float vUp;')
+      .replace('#include <beginnormal_vertex>', '#include <beginnormal_vertex>\nvUp = normalize(mat3(modelMatrix) * objectNormal).y;');
+    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying float vUp;')
+      .replace('#include <map_fragment>', '#include <map_fragment>\ndiffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.9, 0.93, 1.0), smoothstep(' + lo.toFixed(2) + ', ' + hi.toFixed(2) + ', vUp));');
+  };
+  mat.customProgramCacheKey = () => 'snow' + lo + '-' + hi;
+  return mat;
+}
+{
+  const holiday = ['tree-snow-a', 'tree-snow-b', 'tree-snow-c', 'tree-decorated-snow', 'snowman', 'snowman-hat', 'present-a-cube', 'present-a-rectangle',
+    'present-b-cube', 'present-b-round', 'candy-cane-red', 'candy-cane-green', 'reindeer', 'sled-long', 'bench', 'snow-pile', 'lantern', 'nutcracker'];
+  const gltf = new GLTFLoader(), obj = new OBJLoader();
+  await Promise.all([
+    ...holiday.map((n) => gltf.loadAsync('./assets/holiday/' + n + '.glb').then((g) => { MODELS[n] = g.scene; })),
+    gltf.loadAsync('./assets/humans/santa.glb').then((g) => { MODELS['h:santa'] = g.scene; for (const c of g.animations) CLIPS_S[c.name] = c; }),
+    ...MX.map((n) => gltf.loadAsync('./assets/humans/' + n + '.glb').then((g) => {
+      MODELS['h:' + n] = g.scene;
+      if (n === 'mx_man1') for (const c of g.animations) CLIPS_M1[c.name] = c;
+      g.scene.traverse((o) => { if (o.isMesh) for (const mt of Array.isArray(o.material) ? o.material : [o.material]) { mt.transparent = false; mt.alphaTest = 0.45; mt.depthWrite = true; } });      // hair and beards are cut-outs, not glass
+    })),
+    ...HUMANS.map((n) => gltf.loadAsync('./assets/humans/' + n + '.glb?v=2').then((g) => { MODELS['h:' + n] = g.scene; for (const c of g.animations) (n.startsWith('woman') ? CLIPS_F : CLIPS)[c.name] = c; })),
+    ...[1, 2, 3, 4, 5, 6].map((i) => obj.loadAsync('./assets/houses/house' + i + '_baked.obj').then((g) => { MODELS['o:house' + i] = g; })),
+    ...CAR_MODELS.map((n) => obj.loadAsync('./assets/psxcars/' + n + '.obj').then((g) => { MODELS['o:' + n] = g; })),
+  ]);
+  let holidayMat = null;
+  for (const n of holiday) MODELS[n].traverse((o) => {
+    if (!o.isMesh) return;
+    holidayMat ??= new THREE.MeshStandardMaterial({ map: o.material.map, roughness: 0.85, metalness: 0 });
+    o.material = holidayMat;
+  });
+  MAT.houses = ['a', 'b', 'c'].map((v) => {
+    const mat = snowify(new THREE.MeshLambertMaterial({ emissive: 0x000000 }), 0.3, 0.7);
+    mat.map = texLoader.load('./assets/houses/house_' + v + '_bake.jpg', (t) => {
+      const n = 512, c = document.createElement('canvas');
+      c.width = c.height = n;
+      const g = c.getContext('2d');
+      g.drawImage(t.image, 0, 0, n, n);
+      const d = g.getImageData(0, 0, n, n), q = d.data;
+      for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) {
+        const i = (y * n + x) * 4, inWindow = x > n * 0.765 && x < n * 0.995 && y > n * 0.008 && y < n * 0.482;      // where the atlas keeps its windows
+        const e = inWindow ? Math.pow(1 - (q[i] + q[i + 1] + q[i + 2]) / 765, 1.4) : 0;                              // dark glass glows, pale frames do not
+        q[i] = 255 * e; q[i + 1] = 196 * e; q[i + 2] = 110 * e;
+      }
+      g.putImageData(d, 0, 0);
+      mat.emissiveMap = new THREE.CanvasTexture(c);
+      mat.emissiveMap.colorSpace = THREE.SRGBColorSpace;
+      mat.emissive.set(0xffffff); mat.emissiveIntensity = 1.25;
+      mat.needsUpdate = true;
+    });
+    mat.map.colorSpace = THREE.SRGBColorSpace; mat.map.anisotropy = 8;
+    return mat;
+  });
+  MAT.housesDark = MAT.houses.map((lit) => { const d = snowify(new THREE.MeshLambertMaterial(), 0.3, 0.7); d.map = lit.map; return d; });      // nobody home
+  MAT.wheel = new THREE.MeshLambertMaterial({ map: tex('./assets/psxcars/wheel.png', false) });
+  MAT.cars = {};
+}
+// realistic guns, cars and decorations (Sketchfab, CC-BY - credits in assets/models/SOURCES.txt)
+{
+  const gl = new GLTFLoader();
+  await Promise.all(['police', 'priora', 'vaz', 'ak', 'uzi', 'shotgun', 'rpg', 'glock', 'house_a', 'house_b', 'house_c'].map(async (n) => {
+    const sc = (await gl.loadAsync('./assets/models/' + n + '.glb?v=2')).scene;
+    const junk = [];
+    sc.traverse((o) => {
+      if (!o.isMesh) return;
+      if (n === 'vaz' && o.material.name === 'initialShadingGroup') { junk.push(o); return; }      // the square of road the car was photographed on
+      o.castShadow = true; o.receiveShadow = true; o.frustumCulled = !o.isSkinnedMesh;
+      if (n === 'rpg' && o.material.name === 'rocket') { junk.push(o); return; }        // a spare round that floats beside the launcher
+      const m = o.material;
+      if (m.transmission > 0) { m.transmission = 0; m.transparent = true; m.opacity = 0.55; m.color.set(0x1a2230); }      // plain tinted glass: no extra render pass
+      if (n.startsWith('house') && !/glass/i.test(m.name) && !m.userData.snow) { m.userData.snow = true; snowify(m, 0.35, 0.75); }      // snow lies on the roofs
+      let stripped = false;
+      for (const k of ['normalMap', 'roughnessMap', 'metalnessMap', 'aoMap', 'emissiveMap']) if (m[k] && m[k].channel > 0) { m[k] = null; stripped = true; }      // extra uv sets the renderer cannot address
+      if (stripped) { m.metalness = 0.35; m.roughness = 0.5; if (m.emissive) m.emissive.set(0); }
+    });
+    for (const o of junk) o.parent.remove(o);
+    MODELS['g:' + n] = sc;
+  }));
+}
+// a downloaded model turned by `yaw` (and `roll`), scaled to `len` metres along z, centred, standing on y = 0
+function fitModel(name, len, yaw = 0, roll = 0) {
+  const m = cloneSkinned(MODELS['g:' + name]), pivot = new THREE.Group(), g = new THREE.Group();
+  pivot.add(m); pivot.rotation.set(0, yaw, roll); g.add(pivot);
+  g.updateMatrixWorld(true);
+  let bb = new THREE.Box3().setFromObject(g);
+  pivot.scale.setScalar(len / (bb.max.z - bb.min.z));
+  g.updateMatrixWorld(true);
+  bb = new THREE.Box3().setFromObject(g);
+  pivot.position.set(-(bb.min.x + bb.max.x) / 2, -bb.min.y, -(bb.min.z + bb.max.z) / 2);
+  g.updateMatrixWorld(true);
+  return g;
+}
+function carMat(file) {
+  return (MAT.cars[file] ??= snowify(new THREE.MeshStandardMaterial({ map: tex('./assets/psxcars/' + file, false), metalness: 0.5, roughness: 0.34 }), 0.82, 0.98));
+}
+// a copy of a model scaled so that it is `height` metres tall (or `length` metres long), standing on the ground
+function prop(name, size, axis = 'y') {
+  const m = MODELS[name].clone(true), bb = new THREE.Box3().setFromObject(m);
+  const k = size / (bb.max[axis] - bb.min[axis]);
+  m.scale.setScalar(k);
+  m.position.y = -bb.min.y * k;
+  const g = new THREE.Group();
+  g.add(m);
+  return g;
+}
+
+// ---------- town ----------
+const colliders = [];   // axis-aligned boxes {x0,x1,z0,z1}
+const houses = [];
+const bulbs = [];       // fairy lights, drawn as two instanced meshes
+function addCollider(x, z, hw, hd) { colliders.push({ x0: x - hw, x1: x + hw, z0: z - hd, z1: z + hd }); }
+const BULB_COLORS = [0xff4040, 0xffd45e, 0x4fd0ff, 0x6dff7a, 0xff7ae0];
+const WARM = [0xffe2a0];
+function bulb(x, y, z, c) { bulbs.push({ x, y, z, c }); }
+function lightString(x0, y0, z0, x1, y1, z1, n, sag, palette) {
+  for (let i = 0; i <= n; i++) {
+    const t = i / n;
+    bulb(x0 + (x1 - x0) * t, y0 + (y1 - y0) * t - Math.sin(t * Math.PI) * sag, z0 + (z1 - z0) * t, palette[i % palette.length]);
+  }
+}
+
+const town = new THREE.Group();   // static scenery, merged per material after it is built
+
+// photographed surfaces and a night street for reflections (Poly Haven, CC0 - see assets/pbr/SOURCES.txt)
+const photo = (file, srgb, repeat) => {
+  const t = new THREE.TextureLoader().load('./assets/pbr/' + file);
+  t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = 8;
+  if (srgb) t.colorSpace = THREE.SRGBColorSpace;
+  if (repeat) t.repeat.set(repeat, repeat);
+  return t;
+};
+new THREE.TextureLoader().load('./assets/pbr/preller_drive.jpg', (t) => {
+  t.mapping = THREE.EquirectangularReflectionMapping; t.colorSpace = THREE.SRGBColorSpace;
+  const pm = new THREE.PMREMGenerator(renderer);
+  scene.environment = pm.fromEquirectangular(t).texture;
+  scene.environmentIntensity = 0.55;
+  t.dispose(); pm.dispose();
+});
+TEX.asphalt = photo('asphalt_snow_diff.jpg', true);
+{
+  const nor = photo('asphalt_snow_nor_gl.jpg'), rough = photo('asphalt_snow_rough.jpg');
+  for (const c of [0x454d61, 0x343b4c]) mats.set(c, new THREE.MeshStandardMaterial({ color: c === 0x454d61 ? 0x9aa2b4 : 0x848c9e, map: TEX.asphalt, normalMap: nor, roughnessMap: rough, roughness: 0.9, metalness: 0 }));
+  const GROUND_TILES = (HALF * 2 + 600) / 7;
+  TEX.snow = photo('snow_02_diff.jpg', true, GROUND_TILES);
+  mats.set(0xe3ebf9, new THREE.MeshStandardMaterial({ color: 0xe9eefa, map: TEX.snow, normalMap: photo('snow_02_nor_gl.jpg', false, GROUND_TILES), normalScale: new THREE.Vector2(1.4, 1.4), roughness: 0.82, metalness: 0 }));
+}
+const ground = mesh(scene, new THREE.PlaneGeometry(HALF * 2 + 600, HALF * 2 + 600), lam(0xe3ebf9), 0, 0, 0);
+ground.rotation.x = -Math.PI / 2;
+ground.receiveShadow = true;
+const roadC = (k) => -HALF + ROAD / 2 + k * PITCH;
+const blockPos = (i) => -HALF + ROAD + BLOCK / 2 + i * PITCH;
+
+for (let k = 0; k <= N; k++) {
+  const c = roadC(k);
+  box(town, HALF * 2, 0.04, ROAD, lam(0x454d61), 0, 0.02, c);
+  box(town, ROAD, 0.04, HALF * 2, lam(0x454d61), c, 0.021, 0);
+  for (const o of [-3.2, 3.2]) {      // tyre tracks through the slush
+    box(town, HALF * 2, 0.04, 1.6, lam(0x343b4c), 0, 0.03, c + o);
+    box(town, 1.6, 0.04, HALF * 2, lam(0x343b4c), c + o, 0.031, 0);
+  }
+}
+// zebra crossings
+for (let k = 0; k <= N; k++) for (let l = 0; l <= N; l++) {
+  const cx = roadC(k), cz = roadC(l);
+  for (let s = -2; s <= 2; s++) {
+    if (k < N) box(town, 2.6, 0.04, 1.0, lam(0xaab3c6), cx + ROAD / 2 + 3, 0.045, cz + s * 2.3);
+    if (l < N) box(town, 1.0, 0.04, 2.6, lam(0xaab3c6), cx + s * 2.3, 0.045, cz + ROAD / 2 + 3);
+  }
+}
+// town limits
+addCollider(0, -HALF - 5, HALF + 10, 5); addCollider(0, HALF + 5, HALF + 10, 5);
+addCollider(-HALF - 5, 0, 5, HALF + 10); addCollider(HALF + 5, 0, 5, HALF + 10);
+
+const WALLS = [0xc9b79c, 0xa8b4c4, 0xd9c7b0, 0x9fb0a0, 0xc49a8a, 0xe0d8c8, 0x8f9fb8, 0xb7a58f];
+const ROOFS = [0x4a5568, 0x6b4a3f, 0x3f5a52, 0x55506a];
+for (const c of WALLS) lam(c).map = TEX.siding;
+for (const c of ROOFS) lam(c).map = TEX.roof;
+const SIGNS = [0x2fae8f, 0xe2553b, 0x3b7dd8, 0xf0a53a];
+
+const HOUSE_S = 3.7;        // the house models are about 4 units wide
+// windows: lamps on behind the glass where somebody is home, dark panes where nobody is
+const GLASS_LIT = new THREE.MeshStandardMaterial({ color: 0x3a2a14, emissive: 0xffb45e, emissiveIntensity: 1.5, roughness: 0.5 });
+const GLASS_DARK = new THREE.MeshStandardMaterial({ color: 0x0b1222, roughness: 0.12, metalness: 0.7 });
+const HOUSE_FIT = [['house_a', 14.5], ['house_b', 12], ['house_c', 12]];      // [model, widest it may be on its plot]
+let brickMat = null;
+const _hray = new THREE.Raycaster();
+function makeHouse(x, z, face) {
+  const [name, maxW] = pick(HOUSE_FIT), home = Math.random() < 0.7, m = MODELS['g:' + name].clone(true);
+  m.traverse((o) => { if (o.isMesh && /glass/i.test(o.material.name)) o.material = home ? GLASS_LIT : GLASS_DARK; });
+  const bb = new THREE.Box3().setFromObject(m);
+  m.scale.setScalar(Math.min(maxW / (bb.max.x - bb.min.x), 11.5 / (bb.max.z - bb.min.z), 1.1));
+  m.rotation.y = face;
+  m.updateMatrixWorld(true);
+  bb.setFromObject(m);
+  m.position.set(x - (bb.min.x + bb.max.x) / 2, 0.12 - bb.min.y, z - (bb.min.z + bb.max.z) / 2);       // centred on the plot, standing on the ground
+  town.add(m);
+  m.updateMatrixWorld(true);
+  bb.setFromObject(m);
+  const w = bb.max.x - bb.min.x, d = bb.max.z - bb.min.z, cx = (bb.min.x + bb.max.x) / 2, cz = (bb.min.z + bb.max.z) / 2;
+  addCollider(cx, cz, w / 2 - 0.5, d / 2 - 0.5);
+  const front = Math.cos(face);      // +1: the plot faces +z
+  if (Math.random() < 0.8) {         // fairy lights strung along the street side
+    const pal = Math.random() < 0.3 ? WARM : BULB_COLORS, zf = cz + front * (d / 2 + 0.1);
+    lightString(bb.min.x + 0.8, 2.6, zf, bb.max.x - 0.8, 2.6, zf, Math.round(w / 1.1), 0.3, pal);
+  }
+  if (Math.random() < 0.4) {
+    const cane = prop(pick(['candy-cane-red', 'candy-cane-green']), 1.6);
+    cane.position.set(cx + pick([-1, 1]) * rand(1.5, 3), 0.2, cz + front * (d / 2 + 1.2));
+    town.add(cane);
+  }
+  // a brick chimney where the roof is highest near the middle of the house
+  let best = null;
+  for (const ox of [0, -1.5, 1.5, -3, 3]) for (const oz of [0, -1.2, 1.2]) {
+    _hray.set(new THREE.Vector3(cx + ox, 60, cz + oz), new THREE.Vector3(0, -1, 0));
+    const hit = _hray.intersectObject(m, true)[0];
+    if (hit && (!best || hit.point.y > best.y + 0.05)) best = hit.point.clone();
+  }
+  best ??= new THREE.Vector3(cx, bb.max.y, cz);
+  brickMat ??= snowify(new THREE.MeshStandardMaterial({ color: 0x8a4a3a, map: TEX.brick, roughness: 0.9 }), 0.35, 0.75);
+  box(town, 1.0, 2.0, 1.0, brickMat, best.x, best.y + 0.55, best.z);
+  box(town, 0.7, 0.12, 0.7, lam(0x0c0c0e), best.x, best.y + 1.57, best.z);
+  houses.push({ home, front, mesh: m, x: cx, z: cz, w, d, eave: bb.max.y * 0.5, chimney: new THREE.Vector3(best.x, best.y + 1.7, best.z), door: new THREE.Vector3(cx, 0, cz + front * (d / 2 + 1.8)), done: false });
+}
+function makeHouseOld(x, z, face) {
+  const m = MODELS['o:house' + pick([1, 2, 3, 4, 5, 6])].clone(true), home = Math.random() < 0.7, mi = Math.floor(rand(0, 3)), mat = (home ? MAT.houses : MAT.housesDark)[mi];
+  m.traverse((o) => { if (o.isMesh) o.material = mat; });
+  m.scale.setScalar(HOUSE_S);
+  m.rotation.y = face;
+  m.updateMatrixWorld(true);
+  const bb = new THREE.Box3().setFromObject(m);
+  m.position.set(x - (bb.min.x + bb.max.x) / 2, 0.15 - bb.min.y, z - (bb.min.z + bb.max.z) / 2);       // centred on the plot, standing on the ground
+  town.add(m);
+  m.updateMatrixWorld(true);
+  bb.setFromObject(m);
+  const w = bb.max.x - bb.min.x, d = bb.max.z - bb.min.z, cx = (bb.min.x + bb.max.x) / 2, cz = (bb.min.z + bb.max.z) / 2;
+  addCollider(cx, cz, w / 2 - 0.5, d / 2 - 0.5);
+  const front = Math.cos(face);      // +1: the plot faces +z
+  if (Math.random() < 0.8) {         // fairy lights strung along the street side
+    const pal = Math.random() < 0.3 ? WARM : BULB_COLORS, zf = cz + front * (d / 2 + 0.1);
+    lightString(bb.min.x + 0.8, 2.9, zf, bb.max.x - 0.8, 2.9, zf, Math.round(w / 1.1), 0.3, pal);
+  }
+  if (Math.random() < 0.4) {
+    const cane = prop(pick(['candy-cane-red', 'candy-cane-green']), 1.6);
+    cane.position.set(cx + pick([-1, 1]) * rand(1.5, 3), 0.2, cz + front * (d / 2 + 1.2));
+    town.add(cane);
+  }
+  // a warm glow in a couple of windows' worth of wall, so the street does not look abandoned
+  houses.push({ home, front, mesh: m, x: cx, z: cz, w, d, eave: bb.max.y * 0.5, chimney: new THREE.Vector3(cx, bb.max.y + 0.3, cz), door: new THREE.Vector3(cx, 0, cz + front * (d / 2 + 1.8)), done: false });
+}
+
+function makeTree(x, z, s, lights) {
+  const big = s > 2, h = big ? 17 : 6.2 * s;
+  const g = prop(big ? 'tree-decorated-snow' : pick(['tree-snow-a', 'tree-snow-b', 'tree-snow-c']), h);
+  g.position.set(x, 0.15, z);
+  g.rotation.y = rand(0, 6.28);
+  for (let k = 0; k < lights; k++) {
+    const y = rand(0.25, 0.85) * h, r = (h - y) * 0.26, a = rand(0, 6.28);
+    bulb(x + Math.cos(a) * r, y, z + Math.sin(a) * r, pick(BULB_COLORS));
+  }
+  town.add(g);
+  addCollider(x, z, big ? 1.6 : 0.5 * s, big ? 1.6 : 0.5 * s);
+  return g;
+}
+
+function makeSnowman(x, z) {
+  const g = prop(pick(['snowman', 'snowman-hat']), 2.1);
+  g.position.set(x, 0.2, z);
+  g.rotation.y = rand(0, 6.28);
+  town.add(g);
+}
+
+function pole(x, z, h) {
+  mesh(town, CYL, lam(0x2a3040), x, h / 2, z).scale.set(0.12, h, 0.12);
+  addCollider(x, z, 0.25, 0.25);
+}
+
+for (let i = 0; i < N; i++) for (let j = 0; j < N; j++) {
+  const bx = blockPos(i), bz = blockPos(j);
+  // pavement with a kerb, covered in snow
+  box(town, BLOCK + 3, 0.16, BLOCK + 3, lam(0x8791a6), bx, 0.08, bz);
+  box(town, BLOCK + 2.3, 0.22, BLOCK + 2.3, lam(0xeaf0fb), bx, 0.11, bz);
+  for (let k = 0; k < 7; k++) {       // ploughed snow heaped along the kerb
+    const a = pick([-1, 1]) * (BLOCK / 2 + 0.4), b = rand(-BLOCK / 2, BLOCK / 2), r = rand(0.8, 1.6);
+    const m = mesh(town, BALL, lam(SNOW), bx + (k % 2 ? a : b), 0.1, bz + (k % 2 ? b : a));
+    m.scale.set(k % 2 ? r * 0.7 : r * 1.6, r * 0.5, k % 2 ? r * 1.6 : r * 0.7);
+  }
+  if (i === 2 && j === 2) {           // the park with the big tree
+    const t = makeTree(bx, bz, 3.2, 0);
+    for (let k = 0; k < 90; k++) {
+      const y = rand(4, 14), r = (15.2 - y) * 0.5, a = rand(0, 6.28);
+      bulb(bx + Math.cos(a) * r, y, bz + Math.sin(a) * r, pick(BULB_COLORS));
+    }
+    t.rotation.y = 0;
+    const sleigh = prop('sled-long', 4.2, 'z');          // Santa's broken sleigh and its idle reindeer
+    sleigh.position.set(bx + 7, 0.2, bz + 15); sleigh.rotation.set(0, Math.PI / 2, 0.22);
+    town.add(sleigh);
+    for (const o of [5, 8]) { const r = prop('reindeer', 2.3); r.position.set(bx + 7 + o, 0.2, bz + 15 + rand(-1, 1)); r.rotation.y = Math.PI / 2 + rand(-0.5, 0.5); town.add(r); }
+    for (const [ox, oz, ry] of [[-9, 0, Math.PI / 2], [9, 0, -Math.PI / 2], [0, -9, 0], [0, 9, Math.PI]]) { const b = prop('bench', 2.6, 'x'); b.position.set(bx + ox, 0.2, bz + oz); b.rotation.y = ry; town.add(b); addCollider(bx + ox, bz + oz, 1, 1); }
+    for (const o of [-3, 3]) { const n = prop('nutcracker', 2.6); n.position.set(bx + o, 0.2, bz + 19); town.add(n); }
+    for (let k = 0; k < 7; k++) { const pr = prop(pick(['present-a-cube', 'present-a-rectangle', 'present-b-cube', 'present-b-round']), rand(0.7, 1.2)); const a = rand(0, 6.28); pr.position.set(bx + Math.cos(a) * rand(2.5, 4), 0.2, bz + Math.sin(a) * rand(2.5, 4)); pr.rotation.y = rand(0, 3); town.add(pr); }
+    for (let k = 0; k < 8; k++) {     // lights strung out from the tree to posts around the park
+      const a = (k / 8) * Math.PI * 2, px = bx + Math.cos(a) * 16, pz = bz + Math.sin(a) * 16;
+      pole(px, pz, 4.5);
+      lightString(bx + Math.cos(a) * 3, 9, bz + Math.sin(a) * 3, px, 4.5, pz, 14, 1.2, WARM);
+    }
+    for (let k = 0; k < 4; k++) makeSnowman(bx + rand(-12, 12), bz + rand(6, 13) * pick([-1, 1]));
+    continue;
+  }
+  for (const sx of [-1, 1]) for (const sz of [-1, 1]) makeHouse(bx + sx * 10.5, bz + sz * 11, sz > 0 ? 0 : Math.PI);
+  makeTree(bx + rand(-1, 1), bz + rand(-1, 1), rand(0.9, 1.3), 14);
+  if (Math.random() < 0.6) makeSnowman(bx + rand(-3, 3), bz + pick([-1, 1]) * rand(3, 4));
+  if (Math.random() < 0.5) {          // drinks machine glowing on the pavement
+    const vx = bx + pick([-1, 1]) * 3, vz = bz + BLOCK / 2 + 0.3;
+    box(town, 1.2, 2.0, 0.9, lam(pick([0xd83b3b, 0x3b6fd8, 0xf0f0f0])), vx, 1.2, vz);
+    box(town, 1.0, 1.1, 0.06, glow(0xeaf6ff), vx, 1.5, vz + 0.46);
+    addCollider(vx, vz, 0.6, 0.45);
+  }
+}
+// street lamps at the corners, with a red bow
+for (let k = 0; k < N; k++) for (let l = 0; l < N; l++) {
+  const x = roadC(k) + ROAD / 2 + 1.0, z = roadC(l) + ROAD / 2 + 1.0;
+  pole(x, z, 5.4);
+  mesh(town, BALL, glow(0xffe2a0), x, 5.5, z).scale.setScalar(0.42);
+  box(town, 0.5, 0.3, 0.5, lam(0xd92b2b), x, 4.2, z);
+  mesh(town, TORUS, lam(0x2f7a45), x, 3.6, z + 0.2);
+}
+const poolMat = new THREE.MeshBasicMaterial({ color: 0xffc070, transparent: true, opacity: 0.13, depthWrite: false, blending: THREE.AdditiveBlending });
+const POOL = new THREE.CircleGeometry(4.5, 20);
+// utility poles with wires running along the streets
+for (let k = 1; k <= N; k++) {
+  const z = roadC(k) - ROAD / 2 - 1.3;
+  for (let i = 0; i < N; i++) for (const o of [-13, 13]) {
+    const x = blockPos(i) + o;
+    pole(x, z, 9.2);
+    box(town, 0.14, 0.14, 1.8, lam(0x2a3040), x, 8.5, z);
+    if ((i + k) % 2 === 0 && o > 0) mesh(town, CYL, lam(0x6a7078), x, 7.3, z + 0.4).scale.set(0.3, 0.9, 0.3);   // transformer
+  }
+  for (const o of [-0.8, 0, 0.8]) box(town, HALF * 2 - 30, 0.05, 0.05, lam(0x10131a), 0, 8.6, z + o);
+}
+// garlands of lights across the streets
+for (let k = 0; k <= N; k++) for (let i = 0; i < N; i++) {
+  const c = roadC(k), a = blockPos(i) + rand(-8, 8), e = ROAD / 2 + 0.9;
+  if (Math.random() < 0.6) { pole(a, c - e, 6.6); pole(a, c + e, 6.6); lightString(a, 6.5, c - e, a, 6.5, c + e, 18, 1.3, BULB_COLORS); }
+  const b = blockPos(i) + rand(-8, 8);
+  if (Math.random() < 0.6) { pole(c - e, b, 6.6); pole(c + e, b, 6.6); lightString(c - e, 6.5, b, c + e, 6.5, b, 18, 1.3, BULB_COLORS); }
+}
+
+// merge the static scenery: one mesh per material instead of thousands
+{
+  town.updateMatrixWorld(true);
+  const by = new Map();
+  town.traverse((o) => {
+    if (!o.isMesh) return;
+    if (!by.has(o.material)) by.set(o.material, []);
+    by.get(o.material).push(o.geometry.clone().applyMatrix4(o.matrixWorld));
+  });
+  for (const [m, gs] of by) {
+    const geo = mergeGeometries(gs);
+    if (m.map === TEX.asphalt) {       // tarmac is textured in world space so it does not stretch along the road
+      const pos = geo.attributes.position, uv = geo.attributes.uv;
+      for (let i = 0; i < pos.count; i++) uv.setXY(i, pos.getX(i) / 7, pos.getZ(i) / 7);
+    }
+    const mm = new THREE.Mesh(geo, m);
+    mm.castShadow = mm.receiveShadow = !m.transparent && !m.isMeshBasicMaterial;
+    scene.add(mm);
+  }
+  const pools = [];
+  for (let k = 0; k < N; k++) for (let l = 0; l < N; l++)
+    pools.push(POOL.clone().rotateX(-Math.PI / 2).translate(roadC(k) + ROAD / 2 - 1, 0.07, roadC(l) + ROAD / 2 - 1));
+  scene.add(new THREE.Mesh(mergeGeometries(pools), poolMat));
+}
+
+// fairy lights: two instanced sets that twinkle alternately
+const bulbMats = [new THREE.MeshBasicMaterial(), new THREE.MeshBasicMaterial()];
+{
+  const geo = new THREE.SphereGeometry(0.12, 6, 4), m4 = new THREE.Matrix4(), col = new THREE.Color();
+  for (let s = 0; s < 2; s++) {
+    const list = bulbs.filter((_, i) => i % 2 === s);
+    const im = new THREE.InstancedMesh(geo, bulbMats[s], list.length);
+    list.forEach((b, i) => { m4.makeTranslation(b.x, b.y, b.z); im.setMatrixAt(i, m4); im.setColorAt(i, col.set(b.c)); });
+    im.frustumCulled = false;
+    scene.add(im);
+  }
+}
+
+// sky: stars and a moon
+{
+  const n = 500, p = new Float32Array(n * 3);
+  for (let i = 0; i < n; i++) {
+    const a = rand(0, 6.28), e = rand(0.08, 1.4);
+    p[i * 3] = Math.cos(a) * Math.cos(e) * 500; p[i * 3 + 1] = Math.sin(e) * 500; p[i * 3 + 2] = Math.sin(a) * Math.cos(e) * 500;
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.BufferAttribute(p, 3));
+  const stars = new THREE.Points(g, new THREE.PointsMaterial({ color: 0xdfe8ff, size: 1.6, sizeAttenuation: false, fog: false, transparent: true }));
+  scene.userData.stars = stars;
+  stars.frustumCulled = false;
+  scene.add(stars);
+  mesh(scene, BALL, new THREE.MeshBasicMaterial({ color: 0xfff6d8, fog: false }), -230, 200, -330).scale.setScalar(16);
+}
+
+// ---------- people ----------
+const figures = [];        // everyone with a skeleton, so their animations can be advanced each frame
+const MX_RIGS = {};
+function mxRig(name) {
+  if (MX_RIGS[name]) return MX_RIGS[name];
+  if (name === 'mx_man1') return (MX_RIGS[name] = { clips: CLIPS_M1, map: { Walk: 'walk', Run: 'run', Run_Shoot: 'run', Death: 'death', Punch_Right: 'fight', Interact: 'push_button', Wave: 'push_button' }, idle: 'idle', death: true, square: false });
+  // the others borrow the stout Santa's walk, run, wave and standing loops: rotations as they are, the hip travel rescaled to their size, tracks for bones they lack left out
+  const model = MODELS['h:' + name], hipS = MODELS['h:santa'].getObjectByName('Hips'), hipT = model.getObjectByName('Hips');
+  const k = name === 'mx_cop' ? 0 : hipT.position.y / hipS.position.y, clips = {};
+  for (const n in CLIPS_S) {
+    const c = CLIPS_S[n].clone();
+    c.tracks = c.tracks.filter((t) => model.getObjectByName(t.name.split('.')[0]) && (t.name.endsWith('.quaternion') || (k && t.name === 'Hips.position')));
+    for (const t of c.tracks) if (t.name === 'Hips.position') for (let i = 0; i < t.values.length; i++) t.values[i] *= k;
+    clips[n] = c;
+  }
+  return (MX_RIGS[name] = { clips, map: { Walk: 'Walk', Run: 'Run', Run_Shoot: 'Run', Wave: 'Wave' }, idle: 'Base', death: false, square: true });
+}
+const CLOTH_TINTS = [0xffffff, 0xc9d4e6, 0xe6cfc0, 0xb8c9b0, 0xd9b8b8, 0x9aa7bd, 0xe8dfc8, 0x8f9a8c];
+function makeFigure(coat, isSanta) {
+  const stout = isSanta && !!MODELS['h:santa'];      // the stout bearded Santa ("hatch santa" by nitwit.friends, CC BY 4.0), on a different skeleton from everyone else
+  const cop = coat === 0x1f2a4a, swat = coat === 0x101010, mx = !isSanta && MX.every((n) => MODELS['h:' + n]) && !!MODELS['h:santa'];
+  const name = stout ? 'santa' : swat ? 'mx_swat' : cop ? 'mx_cop' : pick(MX_PEDS);
+  const m = cloneSkinned(MODELS['h:' + name]);
+  // measure the skeleton, not the mesh: a skinned mesh's own box ignores the armature's scale
+  m.updateMatrixWorld(true);
+  let lo = Infinity, hi = -Infinity;
+  const v = new THREE.Vector3();
+  m.traverse((o) => { if (o.isBone) { o.getWorldPosition(v); lo = Math.min(lo, v.y); hi = Math.max(hi, v.y); } });
+  const k = (isSanta ? 1.95 : 1.82) / (hi - lo);
+  m.scale.setScalar(k);
+  m.position.y = -lo * k;
+  const g = new THREE.Group(), bone = {};
+  g.add(m);
+  m.traverse((o) => {
+    bone[o.name.replace(/[^A-Za-z0-9]/g, '')] = o;
+    if (!o.isMesh) return;
+    o.castShadow = true;
+    o.frustumCulled = false;
+    if (mx && /^(material|Bottom|Shoes|toon)$/.test(o.material.name) && !cop && !swat) { o.material = o.material.clone(); o.material.color.set(pick(CLOTH_TINTS)); }      // the same few people in differently coloured clothes
+    if (((isSanta && !stout) || cop) && !mx) {               // repainted: Santa is the suited man in red with a knitted mask; the police are the armoured man in navy
+      const SANTA = { Suit: 0xc8202e, White: 0xf4f1ea, Tie: 0xf4f1ea, Black: 0x16161c, Skin: 0x6a6e7a, Hair: 0x6a6e7a, Eyebrows: 0x2a2c34, Eye: 0xf2efe8 };
+      const mats = (Array.isArray(o.material) ? o.material : [o.material]).map((mt) => {
+        const c = mt.clone();
+        if (isSanta) { if (SANTA[mt.name] !== undefined) c.color.set(SANTA[mt.name]); }
+        else if (mt.name === 'Swat') c.color.set(0x1c2a4c);
+        else if (mt.name === 'Swat_Black') c.color.set(0x0c0f18);
+        return c;
+      });
+      o.material = Array.isArray(o.material) ? mats : mats[0];
+    }
+  });
+  if (stout || mx) Object.assign(bone, { WristR: bone.RightHand, WristL: bone.LeftHand, UpperArmR: bone.RightArm, LowerArmR: bone.RightForeArm, UpperArmL: bone.LeftArm, LowerArmL: bone.LeftForeArm, Abdomen: bone.Spine, Torso: bone.Spine1, Chest: bone.Spine2 });
+  scene.add(g);
+  g.updateMatrixWorld(true);
+  // holders on the bones, sized in metres whatever the skeleton's own scale
+  const holder = (b) => { const h = new THREE.Group(); h.scale.setScalar(1 / b.getWorldScale(new THREE.Vector3()).x); b.add(h); return h; };
+  const hand = holder(bone.WristR || bone.LowerArmR);
+  hand.rotation.x = Math.PI;            // bones point along +y, the rifle was modelled pointing down
+  hand.position.y = 0;
+  if (stout) {                          // he comes dressed; as in the title picture a white bandana hides his face from the nose down, and the sack is added
+    m.traverse((o) => {
+      if (!o.isMesh) return;
+      const mats = Array.isArray(o.material) ? o.material : [o.material];
+      if (mats.some((mt) => /Beard|Moustach/i.test(mt.name))) o.visible = false;      // the beard would poke through the cloth
+    });
+    {
+      const face = holder(bone.Head);     // +z out of the face, +y up, in metres; the nose is about 0.07 above the bone
+      const cloth = new THREE.MeshStandardMaterial({ color: 0xffffff, map: TEX.bandana, roughness: 1, side: THREE.DoubleSide });
+      // the cloth is laid over the real face: each point is found by casting inwards onto the head, then pulled taut so it spans from the nose to the cheeks instead of dipping in
+      g.updateMatrixWorld(true);
+      const skins = []; m.traverse((o) => { if (o.isSkinnedMesh && o.visible) skins.push(o); });
+      const ray = new THREE.Raycaster(), A = 22, R = 7, y0 = -0.045, y1 = 0.092, th = 2.0, far = 0.45, rad = [];
+      const outP = new THREE.Vector3(), axP = new THREE.Vector3();
+      for (let r = 0; r <= R; r++) {
+        rad.push([]);
+        for (let a = 0; a <= A; a++) {
+          const t = -th + (2 * th * a) / A, y = y0 + ((y1 - y0) * r) / R;
+          face.localToWorld(outP.set(Math.sin(t) * far, y, Math.cos(t) * far)); face.localToWorld(axP.set(0, y, 0));
+          ray.set(outP, axP.clone().sub(outP).normalize());
+          let d = Infinity;
+          for (const sk of skins) { const hit = ray.intersectObject(sk, false)[0]; if (hit && hit.distance < d) d = hit.distance; }
+          rad[r].push(d < far ? clamp(far - d, 0.09, 0.24) : 0.125);
+        }
+      }
+      for (let pass = 0; pass < 10; pass++) for (let r = 0; r <= R; r++) for (let a = 0; a <= A; a++) {      // taut: no point lies below the line between its neighbours
+        const L = rad[r][Math.max(0, a - 1)], Rr = rad[r][Math.min(A, a + 1)], U = rad[Math.min(R, r + 1)][a], D = rad[Math.max(0, r - 1)][a];
+        rad[r][a] = Math.max(rad[r][a], (L + Rr) / 2 - 0.002, (U + D) / 2 - 0.004);
+      }
+      const bp = [], bu = [], bi = [];
+      for (let r = 0; r <= R; r++) for (let a = 0; a <= A; a++) {
+        const t = -th + (2 * th * a) / A, y = y0 + ((y1 - y0) * r) / R, rr = rad[r][a] + 0.018;
+        bp.push(Math.sin(t) * rr, y, Math.cos(t) * rr); bu.push(a / A, 0.35 + (0.65 * r) / R);
+      }
+      for (let r = 0; r < R; r++) for (let a = 0; a < A; a++) { const p0 = r * (A + 1) + a; bi.push(p0, p0 + 1, p0 + A + 1, p0 + 1, p0 + A + 2, p0 + A + 1); }
+      // below the chin it hangs to a point over the collar
+      const tip = bp.length / 3;
+      bp.push(0, -0.27, 0.165); bu.push(0.5, 0);
+      for (let a = 3; a < A - 3; a++) bi.push(a, tip, a + 1);
+      const bg = new THREE.BufferGeometry();
+      bg.setAttribute('position', new THREE.Float32BufferAttribute(bp, 3)); bg.setAttribute('uv', new THREE.Float32BufferAttribute(bu, 2)); bg.setIndex(bi); bg.computeVertexNormals();
+      const band = new THREE.Mesh(bg, cloth), drape = new THREE.Group();
+      band.castShadow = true;
+      face.add(band, drape);
+    }
+    // a soft, lumpy bag: a ball pulled in to a gathered neck, slumped under its own weight and bulging unevenly where the presents press against the cloth
+    const sg = new THREE.SphereGeometry(0.33, 20, 16), sp = sg.attributes.position, sv = new THREE.Vector3();
+    for (let i = 0; i < sp.count; i++) {
+      sv.fromBufferAttribute(sp, i);
+      const t = sv.y / 0.33, ang = Math.atan2(sv.z, sv.x);            // t: -1 bottom .. 1 top
+      let r = 1 + 0.13 * Math.sin(ang * 3 + t * 2.1) + 0.09 * Math.sin(ang * 5 - t * 3.4) + 0.06 * Math.sin(ang * 2 + 1.3);      // lumps
+      if (t > 0.35) r *= 1 - smooth((t - 0.35) / 0.55) * 0.8;      // gathered towards the neck
+      if (t < -0.55) r *= 1.08;                                     // the weight settles at the bottom
+      sv.x *= r; sv.z *= r;
+      sv.y = (t < 0 ? t * 0.82 : t * 1.25) * 0.33;                  // flatter underneath, drawn up on top
+      sv.x += Math.max(0, t) * 0.07; sv.z -= Math.max(0, t) * 0.05; // the neck leans over
+      sp.setXYZ(i, sv.x, sv.y, sv.z);
+    }
+    sg.computeVertexNormals();
+    const sackMat = new THREE.MeshStandardMaterial({ color: 0x8a6a3c, map: TEX.cloth, roughness: 1 });
+    const sack = new THREE.Mesh(sg, sackMat);
+    const knot = new THREE.Mesh(new THREE.ConeGeometry(0.075, 0.16, 7), sackMat); knot.position.set(0.075, 0.5, -0.055); knot.rotation.set(-0.3, 0, -0.5); knot.castShadow = true; sack.add(knot);      // the gathered top
+    const cord = new THREE.Mesh(new THREE.TorusGeometry(0.062, 0.014, 6, 12), new THREE.MeshStandardMaterial({ color: 0x3a2a18, roughness: 1 })); cord.position.set(0.062, 0.415, -0.045); cord.rotation.set(Math.PI / 2 - 0.3, 0.45, 0); sack.add(cord);
+    sack.castShadow = true;
+    const back = holder(bone.Chest);
+    sack.position.set(0.125, -0.25, -0.34); sack.rotation.set(0.45, 0, 0);      // slung down his back, the neck coming up over the left shoulder into his left hand
+    knot.name = 'sackKnot';
+    back.add(sack);
+    g.userData = { sackHolder: back };
+  } else if (isSanta) {
+    const red = lam(0xc41c2e), white = lam(0xf4f1ea), black = lam(0x15161b);
+    const hat = holder(bone.Head);      // hat over the knitted mask
+    mesh(hat, CONE, red, 0, 0.44, -0.03).scale.set(0.15, 0.36, 0.15);
+    mesh(hat, CYL, white, 0, 0.25, 0).scale.set(0.17, 0.07, 0.17);
+    mesh(hat, BALL, white, 0, 0.64, -0.03).scale.setScalar(0.06);
+    const chest = holder(bone.Chest);   // fur collar and the sack on the back
+    mesh(chest, CYL, white, 0, 0.16, 0).scale.set(0.17, 0.08, 0.17);
+    mesh(chest, BALL, lam(0x8f7446), 0.12, 0.02, -0.26).scale.set(0.26, 0.34, 0.22);
+    const hips = holder(bone.Hips);     // belt, buckle and the fur hem of the coat
+    mesh(hips, CYL, black, 0, 0.1, 0).scale.set(0.2, 0.07, 0.17);
+    box(hips, 0.09, 0.08, 0.03, lam(0xe6c170), 0, 0.1, 0.165);
+    mesh(hips, CYL, white, 0, -0.06, 0).scale.set(0.22, 0.07, 0.19);
+    for (const b of [bone.LowerArmL, bone.LowerArmR]) mesh(holder(b), CYL, white, 0, 0.22, 0).scale.set(0.06, 0.06, 0.06);   // cuffs
+    g.traverse((o) => { if (o.isMesh) o.castShadow = true; });
+  }
+  const dummy = () => ({ rotation: { x: 0 } });
+  g.userData = { stout, inner: m, innerY: m.position.y, mixer: new THREE.AnimationMixer(m), actions: {}, cur: '', curAction: null, rig: mx ? mxRig(name) : null, female: name.includes('woman'), legs: [dummy(), dummy()], arms: [dummy(), dummy()], hand, bone, runner: isSanta || cop || swat, gun: 0 };
+  g.rotation.order = 'YXZ';       // yaw first, so tipping forwards follows the facing direction
+  figures.push(g);
+  act(g, 'Idle');
+  return g;
+}
+// switch a figure to a named animation, cross-fading from whatever it was doing
+function act(fig, name) {
+  const u = fig.userData;
+  const clip = u.stout ? CLIPS_S[{ Walk: 'Walk', Run: 'Run', Run_Shoot: 'Run', Wave: 'Wave' }[name] || 'Base'] : u.rig ? u.rig.clips[u.rig.map[name] || u.rig.idle] : (u.female && CLIPS_F[name]) || CLIPS[name];
+  if (u.cur === name || !clip) return;
+  const a = (u.actions[name] ??= u.mixer.clipAction(clip));
+  if (a === u.curAction) { u.cur = name; return; }      // the same loop under another name: carry on
+  if (name === 'Death' && !u.stout && !(u.rig && !u.rig.death)) { a.setLoop(THREE.LoopOnce); a.clampWhenFinished = true; }
+  a.reset().fadeIn(0.14).play();
+  if (u.curAction) u.curAction.fadeOut(0.14);
+  u.curAction = a; u.cur = name;
+}
+// the game describes what a body is doing with a stride and two arm angles; this picks the matching animation
+function pose(fig, swing, armL, armR) {
+  const u = fig.userData, up = armL < -2.2 && armR < -2.2;
+  // the stride passes through zero twice a cycle: without this memory the walk would drop to "standing" for a frame and start again from its first pose
+  const now = performance.now() / 1000;
+  if (Math.abs(swing) > 0.02) u.strideAt = now;
+  if (Math.abs(swing) > 0.02 || now - (u.strideAt ?? -9) < 0.15) act(fig, u.runner || up ? (u.gun === 2 ? 'Run_Shoot' : 'Run') : 'Walk');
+  else if (up) act(fig, 'HitRecieve');                         // hands thrown up
+  else if (armL < -1.0 && armR < -1.0) act(fig, 'Interact');   // reaching for something
+  else if (armL < -2 || armR < -2) act(fig, 'Punch_Right');    // shaking a fist
+  else act(fig, u.gun === 2 ? 'Idle_Gun_Shoot' : u.gun === 1 ? 'Idle_Gun' : 'Idle');
+}
+// the stout Santa has no clips for aiming, reaching, falling or raising his hands: those are set on the bones after his walk/run/stand loop has been applied
+const _qy = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), 0.76);
+// arm rotations found by search on this skeleton (hand ahead of the shoulder, above it, or ahead and low); the left arm is the mirror image
+const _AIM = [0.283, 0.707, -0.484, 0.431], _UP = [-0.065, -0.512, 0.825, 0.231], _LOW = [-0.501, -0.865, -0.002, -0.004], _STRAIGHT = [0, 0, 0, 1];
+const _mir = (q) => [q[0], -q[1], -q[2], q[3]];
+const _GRIP_ARM = [-0.174, 0.165, -0.961, -0.141], _GRIP_FORE = [0, 0, 0.932, 0.362];      // left hand up at the left shoulder, on the sack's neck
+const STOUT_POSE = {                  // { state: { BoneName: [x, y, z, w] } }
+  Idle_Gun: { RightArm: _AIM, RightForeArm: _STRAIGHT },
+  Interact: { RightArm: _LOW, RightForeArm: _STRAIGHT, LeftArm: _mir(_LOW), LeftForeArm: _STRAIGHT },
+  HitRecieve: { RightArm: _UP, RightForeArm: _STRAIGHT, LeftArm: _mir(_UP), LeftForeArm: _STRAIGHT },
+  Punch_Right: { RightArm: _UP, RightForeArm: _STRAIGHT },
+  Reach: { RightArm: _LOW, RightForeArm: _STRAIGHT, Spine: [0.17, 0, 0, 0.985] },      // a hand on the car door, leaning in
+};
+function stoutPose(f, dt) {
+  const u = f.userData, b = u.bone, st = u.poseNow && u.poseNow.until > game.clock ? u.poseNow.name : u.cur;
+  const standing = !(st === 'Walk' || st === 'Run' || st === 'Run_Shoot' || st === 'Wave');
+  if (standing && b.Hips && (u.stout || u.rig.square)) b.Hips.quaternion.premultiply(_qy);      // the standing loop is turned to one side: square the figure up
+  const P = STOUT_POSE[st === 'Idle_Gun_Shoot' || st === 'Run_Shoot' ? 'Idle_Gun' : st];
+  if (u.stout && !(P && P.LeftArm) && st !== 'Wave' && st !== 'Death') { b.LeftArm.quaternion.fromArray(_GRIP_ARM); b.LeftForeArm.quaternion.fromArray(_GRIP_FORE); }      // the left hand keeps hold of the neck of the sack
+  if (P) for (const n in P) if (b[n]) b[n].quaternion.fromArray(P[n]);
+  // falling: no clip for it, so the whole body is laid down
+  if (u.rig && u.rig.death) return;       // this one has a real falling animation
+  u.fall = clamp((u.fall || 0) + (st === 'Death' ? dt / 0.55 : -dt / 0.2), 0, 1);
+  const k = smooth(u.fall);
+  u.inner.rotation.x = -k * Math.PI / 2; u.inner.position.y = u.innerY + k * 0.22;
+}
+const santa = makeFigure(0xd92b2b, true);
+const victims = [];   // drivers who were thrown out
+
+// ---------- cars (right-hand drive: the driver's door is on local -x) ----------
+const CAR_COLORS = [0x3b7dd8, 0xe0b23c, 0x4fae6a, 0xd8d8de, 0x8a5bd0, 0xe07a3c, 0x2e3a52, 0xd85a8a];
+const GLASS = new THREE.MeshLambertMaterial({ color: 0x8fb0d8, transparent: true, opacity: 0.38 });
+const SEAT_SCALE = 0.72, DOOR_OPEN = 1.2;
+const cars = [];
+const CAR_S = 0.72;         // the car models are about 6 units long
+const GLB_YAW = { police: Math.PI / 2, priora: Math.PI / 2, vaz: 0 };      // which way each downloaded car faces
+const PAINTS = [0x15171c, 0x6b1414, 0x1d3557, 0x8a8f98, 0xd8d8d2, 0x23402b, 0x5a4632];
+const CARS = {
+  sedan: [{ glb: 'priora', len: 4.5, yaw: GLB_YAW.priora, paint: true }, { glb: 'priora', len: 4.5, yaw: GLB_YAW.priora, paint: true }, { glb: 'vaz', len: 4.3, yaw: GLB_YAW.vaz },
+    ['Car5_Taxi', ['car5_taxi.png']]],
+  truck: [['Car4', ['car4.png', 'car4_grey.png', 'car4_lightgrey.png', 'car4_lightorange.png']], ['Car8', ['Car8.png', 'Car8_grey.png', 'Car8_mail.png', 'Car8_purple.png']]],
+  police: [{ glb: 'police', len: 4.9, yaw: GLB_YAW.police }],
+  swat: [['Car8', ['Car8_grey.png']]],
+};
+function makeCar(x, z, h, type, occupied) {
+  const spec = pick(CARS[type] || CARS.sedan), g = new THREE.Group(), body = new THREE.Group();
+  let model;
+  if (spec.glb) {                      // a complete model, wheels included
+    model = fitModel(spec.glb, spec.len, spec.yaw);
+    if (spec.paint) {                  // respray the bodywork: the material covering the most surface
+      const area = new Map();
+      model.traverse((o) => { if (o.isMesh) area.set(o.material, (area.get(o.material) || 0) + o.geometry.attributes.position.count); });
+      const main = [...area].sort((a, b) => b[1] - a[1])[0][0], paintMat = main.clone();
+      paintMat.color.set(pick(PAINTS)); paintMat.metalness = 0.6; paintMat.roughness = 0.3;
+      model.traverse((o) => { if (o.isMesh && o.material === main) o.material = paintMat; });
+    }
+  } else {
+    const [name, skins] = spec, mat = carMat(pick(skins));
+    model = MODELS['o:' + name].clone(true);
+    model.traverse((o) => { if (o.isMesh) { o.material = mat; o.castShadow = o.receiveShadow = true; } });
+    model.scale.setScalar(CAR_S);
+  }
+  body.add(model);
+  g.add(body);
+  const bb = new THREE.Box3().setFromObject(model), wheels = [];
+  if (spec.glb === 'priora') box(body, 0.62, 0.2, 0.05, lam(0xdcdcd4), 0, 0.43, bb.max.z + 0.005);      // an ordinary plate over the model's bright red one
+  const hw = (bb.max.x - bb.min.x) / 2 - 0.14, axle = spec.glb ? [] : [[bb.max.z * 0.6, 'front'], [bb.min.z * 0.58, 'back']];
+  for (const sx of [-1, 1]) for (const [wz, where] of axle) {
+    const w = MODELS['o:Wheel'].clone(true);
+    w.traverse((o) => { if (o.isMesh) { o.material = MAT.wheel; o.castShadow = true; } });
+    w.scale.setScalar(CAR_S);
+    w.position.set(sx * hw, 0.46 * CAR_S, wz);
+    w.rotation.order = 'YXZ';
+    w.name = 'wheel-' + where;
+    g.add(w);
+    wheels.push(w);
+  }
+  for (const sx of [-1, 1]) {           // head and tail lamps
+    box(body, 0.34, 0.14, 0.06, glow(0xfff2c0), sx * (hw - 0.22), 0.62, bb.max.z + 0.01);
+    box(body, 0.3, 0.12, 0.06, glow(0xff3030), sx * (hw - 0.2), 0.68, bb.min.z - 0.01);
+  }
+  const door = new THREE.Group();      // the models have no separate door; kept so the door timing still drives sound and motion
+  body.add(door);
+  const S = { seatZ: 0.2, seatY: 0, roof: bb.max.y };
+  scene.add(g);
+  const truck = type === 'truck';
+  const car = { mesh: g, body, door, doorA: 0, wheels, S, x, z, h, vx: 0, vz: 0, home: { x, z, h }, occupied, driver: null, stolen: false,
+    max: truck ? 25 : 31, accel: truck ? 13 : 17 };
+  cars.push(car);
+  return car;
+}
+// local car coordinates (lx to the left, lz forward) -> world
+function carPoint(c, lx, lz) {
+  return { x: c.x + Math.cos(c.h) * lx + Math.sin(c.h) * lz, z: c.z - Math.sin(c.h) * lx + Math.cos(c.h) * lz };
+}
+function seatFigure(fig, c) {
+  const p = carPoint(c, -0.42, c.S.seatZ);
+  fig.position.set(p.x, c.S.seatY, p.z);
+  fig.rotation.set(0, c.h, 0);
+  fig.scale.setScalar(SEAT_SCALE);
+  pose(fig, 1.3, -1.2, -1.2);
+  fig.visible = false;          // the cabin is solid, so whoever is driving cannot be seen
+}
+
+makeCar(9, blockPos(2) + BLOCK / 2 + ROAD / 2 + 3.4, Math.PI / 2, 'sedan', true);   // right next to the start
+for (let i = 0; i < 14; i++) {
+  const c = roadC(Math.floor(rand(0, N + 1)));
+  const along = blockPos(Math.floor(rand(0, N))) + rand(-12, 12), side = pick([-1, 1]) * 4.0;
+  const type = Math.random() < 0.35 ? 'truck' : 'sedan', occ = Math.random() < 0.5;
+  if (Math.random() < 0.5) makeCar(along, c + side, side > 0 ? Math.PI / 2 : -Math.PI / 2, type, occ);
+  else makeCar(c + side, along, side > 0 ? Math.PI : 0, type, occ);
+}
+// moving traffic: each car starts half-way along a street, heading for the next junction
+for (let i = 0; i < 8; i++) {
+  const k = Math.floor(rand(0, N + 1)), l = Math.floor(rand(0, N)), horiz = i % 2 === 0, sgn = pick([-1, 1]);
+  const a = { x: horiz ? roadC(l) : roadC(k), z: horiz ? roadC(k) : roadC(l) }, b = { x: a.x + (horiz ? PITCH : 0), z: a.z + (horiz ? 0 : PITCH) };
+  const from = sgn > 0 ? a : b, to = sgn > 0 ? b : a, fx = Math.sign(to.x - from.x), fz = Math.sign(to.z - from.z);
+  const c = makeCar((a.x + b.x) / 2 + fz * 3.2, (a.z + b.z) / 2 - fx * 3.2, Math.atan2(fx, fz), Math.random() < 0.3 ? 'truck' : 'sedan', true);
+  c.route0 = { prev: from, node: to };
+}
+function trafficAI(c, dt) {
+  const sp = Math.hypot(c.vx, c.vz);
+  if (Math.hypot(c.node.x - c.x, c.node.z - c.z) < 7) {            // at a junction: straight on, left or right, never back the way it came
+    const here = c.node, opts = [[PITCH, 0], [-PITCH, 0], [0, PITCH], [0, -PITCH]].map(([ox, oz]) => ({ x: here.x + ox, z: here.z + oz }))
+      .filter((n) => Math.abs(n.x) <= HALF && Math.abs(n.z) <= HALF && !(n.x === c.prev.x && n.z === c.prev.z));
+    c.prev = here; c.node = pick(opts);
+  }
+  const dx = c.node.x - c.prev.x, dz = c.node.z - c.prev.z, L = Math.hypot(dx, dz) || 1;
+  const tx = c.node.x + (dz / L) * 3.2 - (dx / L) * 4, tz = c.node.z - (dx / L) * 3.2 - (dz / L) * 4;        // keep left of the centre line
+  let diff = Math.atan2(tx - c.x, tz - c.z) - c.h;
+  diff = Math.atan2(Math.sin(diff), Math.cos(diff));
+  const fx = Math.sin(c.h), fz = Math.cos(c.h), ahead = (x, z, r) => { const ox = x - c.x, oz = z - c.z, along = ox * fx + oz * fz; return along > 0 && along < r && Math.abs(ox * fz - oz * fx) < 2.2; };
+  c.panicT = Math.max(0, (c.panicT || 0) - dt);
+  const blocked = !c.panicT && (cars.some((o) => o !== c && ahead(o.x, o.z, 10)) || (!player.car && ahead(player.x, player.z, 8)) || peds.some((q) => !q.dead && ahead(q.x, q.z, 7)));
+  const cruise = c.panicT ? 22 : Math.abs(diff) > 0.5 ? 6 : 10.5;
+  c.ai = { thr: blocked ? (sp > 0.6 ? -1 : 0) : sp < cruise ? 0.6 : sp > cruise + 2 ? -0.5 : 0, steer: clamp(diff * 2.2, -1, 1) };
+}
+// something loud or violent happened: people nearby run, drivers put their foot down
+function alarm(x, z, r) {
+  for (const q of peds) if (!q.dead && Math.hypot(q.x - x, q.z - z) < r) {
+    if (!(q.panic > 0)) { q.flip = true; q.src = { x, z }; if (Math.random() < 0.9) cry(q); }
+    q.panic = 7;
+  }
+  for (const c of cars) if (c.route0 && c.driver && Math.hypot(c.x - x, c.z - z) < r) c.panicT = 8;
+}
+
+// ---------- beacon / presents / snow ----------
+const beacon = mesh(scene, new THREE.CylinderGeometry(1.6, 1.6, 90, 16, 1, true),
+  new THREE.MeshBasicMaterial({ color: 0xffd45e, transparent: true, opacity: 0.32, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending, fog: false }), 0, 45, 0);
+const ring = mesh(scene, new THREE.RingGeometry(THROW_RANGE - 0.5, THROW_RANGE, 64),
+  new THREE.MeshBasicMaterial({ color: 0xffd45e, transparent: true, opacity: 0.5, depthWrite: false, side: THREE.DoubleSide }), 0, 0.3, 0);
+ring.rotation.x = -Math.PI / 2;
+
+const WRAPS = [[0xe23b3b, 0xffe07a], [0x2f8f5a, 0xffffff], [0x3b6fd8, 0xffd45e], [0xffffff, 0xe23b3b]];
+function makePresent() {
+  const g = prop(pick(['present-a-cube', 'present-a-rectangle', 'present-b-cube', 'present-b-round']), 0.9);
+  g.children[0].position.y -= 0.35;
+  scene.add(g);
+  return g;
+}
+const flying = [];   // presents in the air
+const dropped = [];  // presents left at doors (removed on restart)
+
+const SNOW_N = 1800, SNOW_BOX = 90;
+const snowPos = new Float32Array(SNOW_N * 3);
+for (let i = 0; i < SNOW_N * 3; i++) snowPos[i] = rand(0, SNOW_BOX);
+const snowGeo = new THREE.BufferGeometry();
+snowGeo.setAttribute('position', new THREE.BufferAttribute(snowPos, 3));
+const snow = new THREE.Points(snowGeo, new THREE.PointsMaterial({ color: 0xffffff, size: 0.42, map: TEX.dot, transparent: true, opacity: 0.9, depthWrite: false }));
+snow.frustumCulled = false;
+scene.add(snow);
+
+// ---------- state ----------
+const START_Z = blockPos(2) + BLOCK / 2 + ROAD / 2 + 3.4;
+const player = { x: 0, z: START_Z, h: Math.PI / 2, car: null, walk: 0, anim: null };
+const game = { mode: 'title', time: START_TIME, score: 0, target: null, shake: 0, camH: Math.PI / 2, camX: 0, camZ: START_Z, clock: 0 };
+const keys = { up: false, down: false, left: false, right: false, fire: false };
+const mouse = { ndc: new THREE.Vector2(), used: false };
+const _aimRay = new THREE.Raycaster(), _aimPlane = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0), _aimHit = new THREE.Vector3();
+function aimAngle() {                // direction from Santa to the point on the ground under the pointer
+  _aimRay.setFromCamera(mouse.ndc, camera);
+  _aimPlane.constant = -(player.y + 1);
+  if (!_aimRay.ray.intersectPlane(_aimPlane, _aimHit)) return player.h;
+  return Math.atan2(_aimHit.x - player.x, _aimHit.z - player.z);
+}
+addEventListener('mousemove', (e) => { mouse.ndc.set((e.clientX / innerWidth) * 2 - 1, -(e.clientY / innerHeight) * 2 + 1); mouse.used = true; mouse.at = performance.now(); });
+canvas.addEventListener('mousedown', (e) => { if (e.button === 0 && game.mode === 'play') { keys.fire = true; mouse.down = true; mouse.at = performance.now(); } });
+addEventListener('mouseup', (e) => { if (e.button === 0) { keys.fire = false; mouse.down = false; } });
+function nextWeapon() {
+  if (player.arsenal.length > 1) player.weapon = player.arsenal[(player.arsenal.indexOf(player.weapon) + 1) % player.arsenal.length];
+}
+
+function pickTarget() {
+  let pool = houses.filter((h) => !h.done);
+  if (!pool.length) { houses.forEach((h) => (h.done = false)); pool = houses.slice(); }
+  const dist = (h) => Math.hypot(h.x - player.x, h.z - player.z);
+  const far = pool.filter((h) => dist(h) > 70 && dist(h) < 190);
+  game.target = pick(far.length ? far : pool);
+  game.gold = game.score > 0 && game.score % 4 === 3;      // every so often: an express delivery worth double
+  beacon.material.color.set(game.gold ? 0xff5ad0 : 0xffd45e);
+  ring.material.color.set(game.gold ? 0xff5ad0 : 0xffd45e);
+  beacon.position.set(game.target.x, 45, game.target.z);
+  ring.position.set(game.target.x, 0.3, game.target.z);
+  ring.scale.setScalar((Math.max(game.target.w, game.target.d) / 2 + 4) / THROW_RANGE);     // the ring marks where to get out
+}
+
+function reset() {
+  album.length = 0; $('album').innerHTML = ''; $('viewer').classList.remove('on');
+  endPhoto();
+  endSlow();
+  newRunVoices();
+  endDawn();
+  $('alarm').classList.remove('on'); game.tickSec = -1; game.lateSaid = false;
+  for (const v of victims) scene.remove(v.fig);
+  victims.length = 0;
+  if (game.bust) { scene.remove(game.bust.cop); game.bust = null; }
+  for (const c of cars) c.holdDoor = false;
+  $('busted').classList.remove('on'); $('lights').classList.remove('on');
+  for (const c of police) { scene.remove(c.mesh); cars.splice(cars.indexOf(c), 1); }
+  police.length = 0;
+  bustT = 0; safeT = 0; game.score = 0; game.stolen = 0; game.lastLevel = 0; game.copT = 0;
+  Object.assign(game, { hp: 100, hitT: 0, hurtA: 0, death: null, visible: false, calmT: 0, seen: { x: 0, z: 0 } });
+  if (game.home && game.home.out) scene.remove(game.home.out.fig);
+  game.home = null;
+  for (const hh of houses) { hh.alerted = false; hh.quiet = 0; }
+  for (const st of stains) scene.remove(st.m);
+  stains.length = 0;
+  for (const f of fires) if (f.junk) scene.remove(f.junk);
+  fires.length = 0;
+  for (const d of debris) scene.remove(d.m);
+  debris.length = 0;
+  if (heli) { scene.remove(heli.g, heli.spot, heli.spot.target); heli = null; }
+  if (heliGain) heliGain.gain.value = 0;
+  heliT = 6;
+  for (const sh of shells) scene.remove(sh.m);
+  shells.length = 0;
+  santa.userData.frozen = false; santa.userData.cur = ''; act(santa, 'Idle');
+  for (const o of officers) scene.remove(o.fig);
+  officers.length = 0;
+  clearWeapons();
+  for (const c of cars) {
+    Object.assign(c, { damage: 0, fuse: 0, wreck: false, emit: 0, panicT: 0, ai: null });
+    if (c.route0) { c.prev = c.route0.prev; c.node = c.route0.node; }
+    c.body.scale.z = 1; c.body.rotation.x = 0;
+    c.mesh.traverse((o) => { if (o.userData.mat) { o.material = o.userData.mat; o.userData.mat = null; } });
+  }
+  fxLife.fill(0); fxPos.fill(-100);
+  game.blast = null; game.crime = 0; game.kills = 0;
+  spawnPeds();
+  for (const c of cars) {
+    Object.assign(c, c.home, { vx: 0, vz: 0, stolen: false, doorA: 0 });
+    if (c.driver) scene.remove(c.driver);
+    c.driver = c.occupied ? makeFigure(pick([0x3b5f8a, 0x6a4a7a, 0x4a6a4a, 0x8a5a3a, 0x555c6a]), false) : null;
+  }
+  for (const p of dropped.concat(flying.map((f) => f.mesh))) scene.remove(p);
+  dropped.length = 0; flying.length = 0;
+  houses.forEach((h) => (h.done = false));
+  Object.assign(player, { x: 0, y: 0, z: START_Z, h: Math.PI / 2, car: null, anim: null, climb: null, roof: null });
+  Object.assign(game, { time: START_TIME, score: 0, shake: 0, camH: player.h, camX: player.x, camZ: player.z, camT: 1 });
+  santa.scale.setScalar(1);
+  santa.rotation.set(0, player.h, 0);
+  pickTarget();
+}
+
+// ---------- ui ----------
+let toastTimer = 0;
+function toast(text, kind = '') {
+  if (kind !== 'say') return;          // the game does not narrate itself; only shouted lines appear
+  const t = $('toast');
+  t.textContent = text;
+  t.className = 'on ' + kind;
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => (t.className = kind), 1500);
+}
+const SHOUTS_DRIVER = [['e1', 'うわっ！？'], ['e2', 'ちょ、何すんだ！'], ['e3', 'サンタが車泥棒！？'], ['e4', '待て、このヒゲ！'], ['e5', 'ローンあと5年あるのに！']];
+const SHOUTS_OWNER = [['o1', 'こらー！わしの車！'], ['o2', '泥棒ー！'], ['o3', '鍵かけたはずなのに…'], ['o4', '車返せー！']];
+
+// ---------- audio (synthesised, starts on first click) ----------
+// ---------- audio: recorded samples and a car radio (sources in assets/audio/SOURCES.txt), started on the first click ----------
+let ac = null, engGain = null, engSrc = null, sirenGain = null, heliGain = null, radio = null, radioGain = null;
+const SND = {};
+const VOICES = true;       // spoken lines (Japanese, generated with ElevenLabs); set to false for text only
+const BUILD = 26;            // bump when a sound file changes, so browsers do not play a stale copy
+const SOUND_FILES = ['door_open', 'door_close', 'engine', 'start', 'thump', 'horn', 'shot_pistol', 'shot_smg', 'shot_shotgun', 'shot_ak', 'rocket', 'crash', 'bodyhit', 'pickup', 'medkit', 'boom1', 'boom2', 'cannon', 'siren', 'heli', 'tick', 'rooster', 'sting', 'shutter', 'voice/n_ph', 'voice/cheese_a', 'voice/cheese_t', 'voice/cheese_g', 'voice/cheese_x', 'voice/cheese_y', 'voice/cheese_z', 'voice/pm13x', 'voice/pm13y', 'voice/pm13z', ...[1, 2, 3, 4, 5, 6, 7, 8].map((i) => 'voice/n_k' + i), 'voice/n_s21', 'voice/n_s22', 'voice/n_s23', 'voice/n_s24', ...[1, 2, 3, 4, 5, 6].map((i) => 'voice/n_q' + i), ...[1, 2, 3, 4, 5].map((i) => 'voice/n_r' + i), ...[1, 2, 3, 4, 5, 6, 7, 8].map((i) => 'voice/n_p' + i), ...[1, 2, 3, 4, 5, 6, 7, 8].flatMap((i) => ['voice/n_c' + i, 'voice/m' + i]),
+  ...[1, 2, 3, 4, 5, 6].flatMap((i) => ['voice/v' + i + 'a', 'voice/v' + i + 'b']),
+  ...Array.from({ length: 12 }, (_, i) => ['k', 'j', 'b'].map((v) => 'voice/t' + (i + 1) + v)).flat(), 'voice/p1', 'voice/p2', 'voice/p3', 'voice/p4', ...Array.from({ length: 9 }, (_, i) => 'voice/n_g' + (i + 1)), ...Array.from({ length: 20 }, (_, i) => 'voice/n_s' + (i + 1)),
+  ...Array.from({ length: 12 }, (_, i) => ['a', 't', 'g'].map((v) => 'voice/pf' + (i + 1) + v).concat(['x', 'y', 'z'].map((v) => 'voice/pm' + (i + 1) + v))).flat(),
+  ...[1, 2, 3, 4, 5, 6].map((i) => 'voice/a' + i), ...Array.from({ length: 22 }, (_, i) => 'voice/b' + (i + 1)), 'voice/c1', 'voice/c2', 'voice/c3', 'voice/c4', 'voice/d1', 'voice/d2', 'voice/d3',
+  ...[1, 2, 3, 4, 5, 6, 7].flatMap((i) => ['a', 't', 'g'].map((t) => 'voice/sf' + i + t).concat(['x', 'y', 'z'].map((t) => 'voice/sm' + i + t))),
+  ...[1, 2, 3, 4, 5].flatMap((i) => ['voice/e' + i + 'm', 'voice/e' + i + 'f']), 'voice/o1', 'voice/o2', 'voice/o3', 'voice/o4'];
+const RADIO = ['radio_king', 'radio_wish', 'radio_tree'];
+const RADIO_INFO = { radio_king: 'Good King Wenceslas — Airmen of Note', radio_wish: 'We Wish You a Merry Christmas — USAF Band of Mid-America', radio_tree: 'O Christmas Tree — Airmen of Note' };
+let radioCard = 0;
+function showRadio() {
+  $('track').textContent = RADIO_INFO[RADIO[radioIx]];
+  $('radio').classList.add('on');
+  clearTimeout(radioCard);
+  radioCard = setTimeout(() => $('radio').classList.remove('on'), 5200);
+}
+let radioIx = Math.floor(Math.random() * RADIO.length);
+function initAudio() {
+  if (ac) return;
+  try {
+    ac = new (window.AudioContext || window.webkitAudioContext)();
+    const bus = () => { const g = ac.createGain(); g.gain.value = 0; g.connect(ac.destination); return g; };
+    engGain = bus(); sirenGain = bus(); heliGain = bus();
+    Promise.all(SOUND_FILES.filter((n) => VOICES || !n.startsWith('voice/')).map((n) => fetch('./assets/audio/' + n + '.mp3?v=' + BUILD).then((r) => r.arrayBuffer()).then((b) => ac.decodeAudioData(b)).then((buf) => { SND[n] = buf; }))).then(() => {
+      for (const [n, g] of [['engine', engGain], ['siren', sirenGain], ['heli', heliGain]]) {      // the three sounds that run continuously
+        const src = ac.createBufferSource();
+        src.buffer = SND[n]; src.loop = true; src.connect(g); src.start();
+        if (n === 'engine') engSrc = src;
+      }
+    });
+    // the radio only plays inside a car, through a narrow band so it sounds like a dashboard speaker
+    radio = new Audio();
+    radio.preload = 'none';
+    radio.addEventListener('ended', () => { radioIx = (radioIx + 1) % RADIO.length; radio.src = './assets/audio/' + RADIO[radioIx] + '.mp3'; radio.play().catch(() => {}); showRadio(); });
+    const hp = ac.createBiquadFilter(), lp = ac.createBiquadFilter();
+    hp.type = 'highpass'; hp.frequency.value = 170; lp.type = 'lowpass'; lp.frequency.value = 4600;
+    radioGain = bus();
+    ac.createMediaElementSource(radio).connect(hp).connect(lp).connect(radioGain);
+  } catch (e) { ac = null; }
+}
+function play(name, vol = 1, rate = 1) {
+  if (!ac || !SND[name] || vol <= 0.01) return;
+  const src = ac.createBufferSource(), g = ac.createGain();
+  src.buffer = SND[name]; src.playbackRate.value = rate; g.gain.value = vol;
+  src.connect(g).connect(ac.destination);
+  src.start();
+}
+const farVol = (x, z, reach) => clamp(1 - Math.hypot(x - player.x, z - player.z) / reach, 0, 1);
+function note() {}          // the old synthesised blips are gone
+const sfx = {
+  chime: () => play('thump', 0.35, 1.7),
+  doorOpen: () => play('door_open', 0.8),
+  doorShut: () => play('door_close', 0.9),
+  yelp: () => {},
+  thud: () => play('thump', 0.9, 1),
+  body: () => play('bodyhit', 1, rand(0.92, 1.08)),
+  bump: () => play('crash', 0.8, rand(0.92, 1.08)),
+  toss: () => {},
+  no: () => {},
+};
+// what the people inside say when something lands on their roof: [file, text, voice] — f woman, m man, k child
+const VOICE_RATE = { f: 1, m: 1, k: 1 };
+// a child who hears the present land: twelve lines in three voices, never the same line twice running
+const THANKS = ['サンタさん、ありがとう！', 'やったー！プレゼントだ！', 'わあ、サンタさん来てくれた！', 'サンタさん、だいすき！', 'ママ！サンタさん来たよ！', 'ほんとにいたんだ！', 'これ、欲しかったやつだ！',
+  'すごい！煙突から落ちてきた！', '開けていい？ねえ、開けていい？', 'メリークリスマス、サンタさん！', '来年も来てね！', 'わーい！おっきい箱！'];
+const PARENTS = [['p1', 'よかったね。さあ、もう寝なさい', 'f'], ['p2', '誰が置いたんだ、これ', 'm'], ['p3', 'あらあら、今年も来たのね', 'f'], ['p4', '静かにしなさい、夜中だぞ', 'm']];
+// what passers-by say when Santa walks up to them
+const PED_F = ['え、サンタ？', 'なんで覆面してるの？', 'メリークリスマス！', 'ねえ、あれ本物？', '写真、撮っていいですか？', 'トナカイはどうしたの？', 'うちにも来てくれる？', 'なんか、怖いんだけど', 'その袋、何が入ってるの？', '寒くないの、その格好', 'ちょっと、近いんだけど', 'やだ、サンタが走ってる'];
+const PED_M = ['お、サンタだ', 'おい、なんだその覆面', 'メリークリスマス、兄弟', 'コスプレ、気合い入ってんな', 'プレゼントくれよ', 'ソリはどうした？', '今年はいい子にしてたぞ', '関わらない方がよさそうだな', 'その袋、怪しくないか？', '仕事中か。お疲れさん', 'おい、ぶつかるなよ', 'サンタも大変だな', '写真、一枚いいっすか？'];
+const bags = {};
+const CHATTY = 0.7;                   // how talkative everybody is: 1 was the earlier amount, 0.7 is 30% less
+const usedLines = new Set();        // every line already heard in this run: nothing is said twice
+const once = (id) => (usedLines.has(id) ? false : (usedLines.add(id), true));
+function draw1(key, n) {            // numbers 1..n in shuffled order, each once per run; 0 when they are all used
+  const b = (bags[key] ??= Array.from({ length: n }, (_, i) => i + 1).sort(() => Math.random() - 0.5));
+  return b.length ? b.pop() : 0;
+}
+function newRunVoices() { usedLines.clear(); for (const k in bags) delete bags[k]; megaBag = null; convoBag = null; megaNext = 0; convoNext = 0; }
+function thanks() {
+  if (game.mode !== 'play') return;
+  const n = draw1('thanks', THANKS.length), v = pick(['k', 'j', 'b']);
+  if (!n || voiceBusy()) return;
+  const len = speak(['t' + n + v, THANKS[n - 1], 'k'], true, 1.15, v === 'k' ? rand(1, 1.08) : rand(1.08, 1.17)), roll = Math.random();
+  if (roll < 0.3 * CHATTY) { const q = draw1('parents', PARENTS.length); if (q) setTimeout(() => { if (game.mode === 'play' && !game.home) speak(PARENTS[q - 1], true, 1); }, len * 1000 + 500); }
+  else if (roll < 0.3 * CHATTY + 0.55 * CHATTY) { const q = draw1('santa_r', SANTA_R.length); if (q) santaReply('n_r' + q, SANTA_R[q - 1], len * 1000 + 350); }      // Santa plays it cool
+}
+const TALK = {
+  first: [['a1', 'え、何の音？', 'f'], ['a2', 'ねえ、今の聞こえた？', 'f'], ['a3', '何か落ちてきた？', 'k'], ['a4', '屋根で何か音がしたぞ', 'm'], ['a5', 'ドスンって言ったよね？', 'f'], ['a6', '何が起きたの？', 'k']],
+  more: [['b1', '雪が落ちただけじゃない？', 'm'], ['b2', 'いや、歩いてる音がする', 'f'], ['b3', '猫にしては重すぎるよ', 'f'], ['b4', 'まさか泥棒じゃないよね', 'f'], ['b5', 'サンタさんかな！', 'k'],
+    ['b6', 'サンタさんはまだ来ない時間でしょ', 'f'], ['b7', '煙突のほうから聞こえる', 'm'], ['b8', 'テレビ消して。静かに', 'f'], ['b9', '気味が悪いな', 'm'], ['b10', 'トナカイの足音かもよ！', 'k'],
+    ['b11', '変なこと言わないの', 'f'], ['b12', '天井がミシミシ言ってる', 'm'], ['b13', '去年、屋根を直したばかりなのに', 'm'], ['b14', '警察、呼んだほうがいい？', 'f'], ['b15', '大げさだよ。まだ何も', 'm'],
+    ['b16', 'ほら、また動いた', 'f'], ['b17', '絶対に誰かいるって', 'f'], ['b18', '窓の鍵、全部閉めた？', 'm'], ['b19', 'ケーキ食べてる場合じゃないって', 'f'], ['b20', 'お隣さんじゃないの？', 'm'],
+    ['b21', 'こんな夜中に屋根に登る人がいる？', 'f'], ['b22', '電気、消したほうがいいかな', 'k']],
+  go: [['c1', 'ちょっと見てくる', 'm'], ['c2', '懐中電灯、どこだっけ', 'm']],
+  stay: [['c3', '危ないからやめなよ', 'f']],
+  found: [['d1', 'おい！屋根に誰かいるぞ！', 'm'], ['d2', '警察！警察呼んで！', 'm']],
+  nothing: [['d3', '誰もいないな。気のせいか', 'm']],
+};
+// a line spoken by someone in or near a house; muffled when it comes through the walls. Returns its length in seconds.
+// one voice at a time: whoever starts speaking holds the floor until the recording ends (Santa's grunts are the exception)
+let voiceUntil = 0;
+const voiceBusy = () => !!ac && ac.currentTime < voiceUntil;
+const voiceTake = (buf, rate) => { voiceUntil = ac.currentTime + buf.duration / rate + 0.3; };
+function speak(line, muffled, vol = 1, rate0 = 0) {
+  if (voiceBusy()) return 0.9;                          // somebody is still talking: stay quiet and try the next line shortly
+  const [file, text, who] = line, buf = SND['voice/' + file];
+  usedLines.add(file);
+  toast('「' + text + '」', 'say');
+  if (!VOICES || !ac || !buf) return 1.2 + text.length * 0.09;      // silent: allow reading time instead
+  const src = ac.createBufferSource(), g = ac.createGain(), rate = rate0 || VOICE_RATE[who];
+  src.buffer = buf; src.playbackRate.value = rate; g.gain.value = vol * (muffled ? 1.6 : 1.1);
+  voiceTake(buf, rate);
+  if (muffled) { const lp = ac.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 1100; src.connect(lp).connect(g); } else src.connect(g);
+  g.connect(ac.destination);
+  src.start();
+  return buf.duration / rate;
+}
+let lastCry = 0;
+// a frightened passer-by cries out, in that person's own voice; quieter the further away
+function cry(q) {
+  if (!VOICES || game.clock - lastCry < 0.35 || !ac || voiceBusy()) return;
+  const v = q.voice || (q.voice = { kind: q.fig.userData.female ? 'sf' : 'sm', tag: pick(q.fig.userData.female ? ['a', 't', 'g'] : ['x', 'y', 'z']), rate: rand(0.95, 1.05) });
+  const vol = farVol(q.x, q.z, 60);
+  if (vol < 0.08) return;
+  lastCry = game.clock; q.nextCry = game.clock + rand(2.2, 3.8);
+  const n = 1 + Math.floor(Math.random() * 7), buf = SND['voice/' + v.kind + n + v.tag];
+  if (!buf) return;
+  const src = ac.createBufferSource(), g = ac.createGain();
+  voiceTake(buf, v.rate);
+  src.buffer = buf; src.playbackRate.value = v.rate; g.gain.value = 1.7 * vol;
+  src.connect(g).connect(ac.destination); src.start();
+}
+// Santa himself: grunts when hit (no subtitle) and, now and then, a remark about how the night is going
+const SANTA_RATE = 0.94;            // played a touch slow, for a lower voice
+const SANTA = {
+  crashPole: [['k1', '誰だ、ここに柱立てたの'], ['k2', '保険、入ってねえぞ'], ['k3', 'トナカイなら避けてた'], ['k4', '修理代、経費で落ちるか？'], ['k7', 'ソリより頑丈で助かった'], ['k8', 'くそ、凍ってやがる']],
+  crashWall: [['k5', '今のは壁が悪い'], ['k6', 'この家、去年はなかったぞ'], ['k2', '保険、入ってねえぞ'], ['k3', 'トナカイなら避けてた'], ['k4', '修理代、経費で落ちるか？'], ['k7', 'ソリより頑丈で助かった'], ['k8', 'くそ、凍ってやがる']],
+  late: [[21, 'やべえ、時間がねぇ'], [1, 'クソっ、間に合わねー'], [2, '時間がねえ…'], [3, '夜が明けちまう'], [22, 'あと十秒…くそっ'], [23, '急げ、急げ…！'], [24, '待て、太陽。まだだ']],
+  shot: [[4, 'こんなに頑張ってるっていうのに、どいつもこいつも'], [5, 'プレゼント配ってるだけだろうが！'], [6, 'サンタを撃つな、バチ当たりが']],
+  steal: [[8, 'トナカイよりマシだな']],
+  done: [[9, '一丁あがり'], [10, 'メリークリスマス、クソガキども'], [11, '次だ、次'], [19, '来年は絶対、宅配便に頼む'], [20, '腰にくるな、この仕事']],
+  cops: [[12, 'また警察かよ'], [13, '年に一度の仕事だぞ。邪魔すんな']],
+  ranOver: [[14, '…見なかったことにしよう'], [15, '道の真ん中、歩くなよ']],
+  gun: [[16, 'いいプレゼントだ']],
+  bleeding: [[17, 'くそ、血が止まらねえ']],
+  fire: [[18, 'やべえ、燃えてる']],
+};
+let santaQuiet = 0, gruntQuiet = 0;
+function santaSound(file, vol) {
+  const buf = SND['voice/' + file];
+  if (!VOICES || !ac || !buf) return 0;
+  const src = ac.createBufferSource(), g = ac.createGain();
+  src.buffer = buf; src.playbackRate.value = SANTA_RATE; g.gain.value = vol;
+  src.connect(g).connect(ac.destination); src.start();
+  return buf.duration / SANTA_RATE;
+}
+function grunt(n) {                 // 1-6 pain, 7-8 effort, 9 dying
+  if (game.clock < gruntQuiet) return;
+  gruntQuiet = game.clock + 0.9;
+  santaSound('n_g' + n, 1.3);
+}
+// chance is how often the moment produces a line at all; after one, he keeps quiet for a good while
+function santaSays(kind, chance) {
+  if (game.mode !== 'play' || game.clock < santaQuiet || game.home || voiceBusy() || Math.random() > chance * CHATTY) return;
+  const pool = SANTA[kind], ix = draw1('santa_' + kind, pool.length);
+  if (!ix) return;                        // he has already said everything he has to say about this
+  const [n, text] = pool[ix - 1];
+  if (!once('santa:' + n)) return;        // the same line can sit in two lists (pole and wall): still only once a night
+  santaQuiet = game.clock + rand(16, 26) / CHATTY;
+  gruntQuiet = game.clock + 2.5;
+  const len = santaSound(typeof n === 'string' ? 'n_' + n : 'n_s' + n, 1.35);
+  if (len) voiceUntil = ac.currentTime + len + 0.3;
+  toast('「' + text + '」', 'say');
+}
+function santaMust(n, text) {         // said whatever else is going on
+  santaQuiet = game.clock + rand(10, 16); gruntQuiet = game.clock + 2.5;
+  const len = santaSound('n_s' + n, 1.5);
+  if (len) voiceUntil = ac.currentTime + len + 0.3;
+  toast('「' + text + '」', 'say');
+}
+const SANTA_R = ['', '礼はいらねえ', 'いい子にしてろよ', '仕事だ', ''];      // to a child's thanks; the snorts need no subtitle
+const SANTA_P = ['トナカイに登録証なんかあるか！', '今夜はこれがソリだ！', '包囲？ 煙突から出るさ', 'これは子供のだ、触るな！', '千年これでやってんだよ！', 'お互い様だ。帰って寝ろ！', 'それは親の仕事だろ！', '半分はぬいぐるみだ！'];      // to the police
+const SANTA_C = ['本物だよ', 'トナカイは休暇中だ', 'いい子にしてたらな', '…メリークリスマス', '急いでんだ、どけ', '防寒だ', '見るな', ''];      // to passers-by
+const REPLY_F = [1, 6, 4, 1, 5, 2, 3, 7, 7, 6, 5, 8], REPLY_M = [8, 6, 4, 6, 3, 2, 3, 7, 7, 8, 5, 8];      // which answer fits each remark
+function santaReply(file, text, delayMs) {      // he answers once the other voice has finished
+  santaQuiet = Math.max(santaQuiet, game.clock + delayMs / 1000 + 6);
+  if (ac) voiceUntil = Math.max(voiceUntil, ac.currentTime + delayMs / 1000 + 1.2);
+  setTimeout(() => {
+    if (game.mode !== 'play') return;
+    const len = santaSound(file, 1.4);
+    if (len) voiceUntil = Math.max(voiceUntil, ac.currentTime + len + 0.3);
+    if (text) toast('「' + text + '」', 'say');
+  }, delayMs);
+}
+// the police, through a loudhailer: [file, text, Santa's answer, needs]
+const MEGA = [[1, 'そこのサンタ！免許証と、トナカイの登録証を見せなさい！', 1], [2, 'その車、ソリじゃないだろ！降りなさい！', 2, 'car'], [3, '袋の中身を見せろ！まさか全部、銃じゃないだろうな！', 8, 'gun'],
+  [4, 'サンタクロース、君は完全に包囲されている！', 0], [5, '不法侵入、96件！煙突は玄関じゃないぞ！', 5], [6, '残業させるな！こっちもクリスマスなんだ！', 6],
+  [7, 'お前のせいで、うちの子がサンタを信じなくなったぞ！', 7], [8, 'プレゼントを地面に置け！', 4]];
+let megaBag = null, megaNext = 0, megaCurve = null;
+function megaphone() {
+  if (game.mode !== 'play' || game.clock < megaNext || voiceBusy() || game.home || wantedLevel() < 2 || !game.visible) return;      // one star is not worth shouting about
+  let from = null, bd = 75;
+  for (const c of police) if (c.police && !c.wreck && !c.tank) { const d = Math.hypot(c.x - player.x, c.z - player.z); if (d < bd) { bd = d; from = c; } }
+  if (!from) return;
+  megaBag ??= MEGA.slice().sort(() => Math.random() - 0.5);
+  const ix = megaBag.findIndex((m) => m[3] === 'car' ? !!player.car : m[3] === 'gun' ? !!player.weapon && !player.car : true);
+  megaNext = game.clock + rand(9, 15) / CHATTY;
+  if (ix < 0) return;
+  const [f, text, ans] = megaBag.splice(ix, 1)[0], buf = SND['voice/m' + f];
+  toast('《' + text + '》', 'say');
+  let len = 1.5 + text.length * 0.08;
+  if (VOICES && ac && buf) {             // squeezed into the band of a horn speaker and driven until it rasps
+    const src = ac.createBufferSource(), hp = ac.createBiquadFilter(), pk = ac.createBiquadFilter(), ws = ac.createWaveShaper(), lp = ac.createBiquadFilter(), g = ac.createGain();
+    hp.type = 'highpass'; hp.frequency.value = 650; pk.type = 'peaking'; pk.frequency.value = 1900; pk.Q.value = 1.1; pk.gain.value = 10; lp.type = 'lowpass'; lp.frequency.value = 3100;
+    if (!megaCurve) { megaCurve = new Float32Array(512); for (let i = 0; i < 512; i++) megaCurve[i] = Math.tanh((i / 255.5 - 1) * 4.5); }
+    ws.curve = megaCurve;
+    src.buffer = buf; g.gain.value = 0.8 * Math.max(0.4, farVol(from.x, from.z, 90));
+    src.connect(hp).connect(pk).connect(ws).connect(lp).connect(g).connect(ac.destination); src.start();
+    voiceTake(buf, 1); len = buf.duration;
+  }
+  if (ans && Math.random() < 0.65 * CHATTY && once('p' + ans)) santaReply('n_p' + ans, SANTA_P[ans - 1], len * 1000 + 300);
+}
+// two passers-by near Santa exchange a couple of lines: [who speaks first, their voice, text, who answers, voice, text]
+const CONVO = [[1, 'f', 'a', '今年もサンタ、来るかな', 'm', 'x', 'さあな。うち、煙突ないし'], [2, 'm', 'y', '雪、積もりそうだな', 'f', 't', '明日の雪かき、お願いね'], [3, 'f', 't', 'ケーキ、買い忘れた！', 'm', 'x', 'この時間じゃ、もう無理だろ'],
+  [4, 'm', 'x', 'さっき、パトカー多くなかったか？', 'f', 'a', '物騒ね、クリスマスなのに'], [5, 'f', 'a', 'プレゼント、もう隠した？', 'm', 'y', '車のトランクに入れてある'], [6, 'm', 'y', 'あのサンタ、やけにガタイいいな', 'f', 't', 'しっ、目を合わせないで']];
+let convoBag = null, convoNext = 0;
+function pedLine(q, file, text, tag) {
+  q.voice = { kind: q.fig.userData.female ? 'sf' : 'sm', tag, rate: 1 }; q.said = game.clock + 16;
+  toast('「' + text + '」', 'say');
+  const buf = SND['voice/' + file];
+  if (!VOICES || !ac || !buf) return 1.2 + text.length * 0.09;
+  const src = ac.createBufferSource(), g = ac.createGain();
+  src.buffer = buf; g.gain.value = 1.5 * Math.max(0.35, farVol(q.x, q.z, 45));
+  src.connect(g).connect(ac.destination); src.start();
+  return buf.duration;
+}
+function convo() {
+  if (game.mode !== 'play' || game.clock < convoNext || voiceBusy() || game.home || wantedLevel() > 0) return;
+  convoNext = game.clock + 1.5;
+  convoBag ??= CONVO.slice().sort(() => Math.random() - 0.5);
+  const near = peds.filter((q) => !q.dead && !(q.panic > 0) && Math.hypot(q.x - player.x, q.z - player.z) < 22);
+  for (let i = 0; i < convoBag.length; i++) {
+    const [n, ga, ta, textA, gb, tb, textB] = convoBag[i];
+    const A = near.find((q) => !!q.fig.userData.female === (ga === 'f')), B = A && near.find((q) => q !== A && !!q.fig.userData.female === (gb === 'f') && Math.hypot(q.x - A.x, q.z - A.z) < 18);
+    if (!B) continue;
+    convoBag.splice(i, 1);
+    convoNext = game.clock + rand(20, 32) / CHATTY; nextChat = game.clock + 7;
+    const lenA = pedLine(A, 'v' + n + 'a', textA, ta);
+    if (ac) voiceUntil = ac.currentTime + lenA + 3.5;
+    setTimeout(() => { if (game.mode === 'play' && !B.dead && !(B.panic > 0)) { const lenB = pedLine(B, 'v' + n + 'b', textB, tb); if (ac) voiceUntil = ac.currentTime + lenB + 0.3; } else if (ac) voiceUntil = ac.currentTime; }, lenA * 1000 + 350);
+    return;
+  }
+}
+// ---------- a photo with Santa: he says "just a moment", steps in beside her, she holds the phone out, flash ----------
+// the photos taken this run: kept as pictures (a white-bordered print each) and shown on the result screen
+const album = [];
+function snapPhoto() {
+  try {
+    draw();                               // render now, so the canvas can be read back in the same breath
+    const sw = canvas.width, sh = canvas.height, side = Math.min(sw, sh * 4 / 3), cw = side, ch = side * 3 / 4;      // a 4:3 crop from the middle
+    const W = 960, H = 720, B = 34, c = document.createElement('canvas');
+    c.width = W + B * 2; c.height = H + B * 2 + 70;
+    const g = c.getContext('2d');
+    g.fillStyle = '#f6f3ea'; g.fillRect(0, 0, c.width, c.height);
+    g.drawImage(canvas, (sw - cw) / 2, (sh - ch) / 2, cw, ch, B, B, W, H);
+    g.fillStyle = '#23201c'; g.font = 'italic 700 30px Georgia, "Times New Roman", serif'; g.textBaseline = 'middle';
+    g.fillText('with Santa — Dec. 24', B + 6, B + H + 38);
+    album.push(c.toDataURL('image/jpeg', 0.88));
+  } catch (e) { console.warn('photo not kept:', e); }      // a picture is a nice extra, never a reason to stop the game
+}
+function showAlbum() {
+  const box = $('album');
+  box.innerHTML = '';
+  album.forEach((src, i) => {
+    const im = new Image(); im.src = src; im.alt = 'photo with Santa'; im.style.setProperty('--tilt', (i % 2 ? -4 : 5) + 'deg');
+    im.addEventListener('click', () => { $('viewImg').src = src; $('viewSave').href = src; $('viewSave').download = 'santa-photo-' + (i + 1) + '.jpg'; $('viewer').classList.add('on'); });
+    box.appendChild(im);
+  });
+}
+$('viewer').addEventListener('click', (e) => { if (e.target.id !== 'viewSave') $('viewer').classList.remove('on'); });
+function startPhoto(q, wait) {
+  if (game.photo || player.car) return;
+  q.photo = true;
+  game.photo = { q, t: -wait - 0.25, stage: 0, tS: 0, tC: 0 };
+  if (ac) voiceUntil = ac.currentTime + wait + 6;      // nobody else talks over the scene
+  santaQuiet = game.clock + 12;
+}
+function endPhoto() {
+  const ph = game.photo;
+  if (!ph) return;
+  ph.q.photo = false; ph.q.fig.userData.frozen = false; ph.q.said = game.clock + 25;
+  if (ph.phone) ph.phone.visible = false;
+  player.photo = false; santa.userData.frozen = false;
+  if (ac) voiceUntil = Math.min(voiceUntil, ac.currentTime + 0.3);
+  game.photo = null;
+}
+function updatePhoto(dt) {
+  const ph = game.photo, q = ph.q;
+  if (game.mode !== 'play' || q.dead || q.panic > 0 || player.car || wantedLevel() > 0 || (ph.stage === 0 && Math.hypot(q.x - player.x, q.z - player.z) > 10)) { endPhoto(); return; }
+  ph.t += dt;
+  const face = (fig, h) => { fig.rotation.set(0, h, 0); };
+  q.fig.position.set(q.x, 0.22, q.z);
+  if (ph.stage === 0) {                     // she is still asking: she has stopped and turned to him
+    q.h = Math.atan2(player.x - q.x, player.z - q.z); face(q.fig, q.h); pose(q.fig, 0, 0, 0);
+    if (ph.t < 0) return;
+    ph.stage = 1; ph.t = 0;
+    player.photo = true;                    // from here he is hers for a moment
+    ph.tS = santaSound('n_ph', 1.45) || 1.2;
+    toast('「一瞬だけだぞ」', 'say');
+    // they will both face the game camera, side by side, so the player sees the pose
+    const dx = camera.position.x - q.x, dz = camera.position.z - q.z, dl = Math.hypot(dx, dz) || 1;
+    ph.h = Math.atan2(dx, dz);
+    ph.from = { x: player.x, z: player.z, h: player.h };
+    ph.to = { x: q.x + (dz / dl) * 0.8, z: q.z - (dx / dl) * 0.8 };      // at her side
+    ph.mid = new THREE.Vector3((q.x + ph.to.x) / 2, 1.25, (q.z + ph.to.z) / 2);
+    ph.camTo = new THREE.Vector3(ph.mid.x + (dx / dl) * 3.7, 1.9, ph.mid.z + (dz / dl) * 3.7);      // close enough that the two of them fill the picture
+    ph.cam = camera.position.clone(); ph.look = new THREE.Vector3(player.x, 1.4, player.z);
+    return;
+  }
+  if (ph.stage === 1) {                     // he walks round to stand beside her while he grumbles
+    const k = smooth(ph.t / 0.9);
+    player.x = ph.from.x + (ph.to.x - ph.from.x) * k; player.z = ph.from.z + (ph.to.z - ph.from.z) * k;
+    player.h = angleLerp(ph.from.h, ph.h, k);
+    q.h = angleLerp(q.h, ph.h, Math.min(1, dt * 6)); face(q.fig, q.h); pose(q.fig, 0, 0, 0);
+    pose(santa, k < 1 ? 1 : 0, 0, 0);
+    santa.position.set(player.x, 0, player.z); face(santa, player.h);
+    if (ph.t > Math.max(0.95, ph.tS + 0.15)) {
+      ph.stage = 2; ph.t = 0;
+      const tag = (q.voice && q.voice.tag) || 'a', buf = SND['voice/cheese_' + tag];
+      toast('「はい、チーズ！」', 'say');
+      ph.tC = 1.2;
+      if (VOICES && ac && buf) { const src = ac.createBufferSource(), g = ac.createGain(); src.buffer = buf; g.gain.value = 1.5; src.connect(g).connect(ac.destination); src.start(); ph.tC = buf.duration; }
+      // the phone, held out at arm's length
+      const wb = q.fig.userData.bone && (q.fig.userData.bone.WristL || q.fig.userData.bone.LowerArmL);      // the hand that goes up
+      if (wb) {
+        ph.phone = wb.userData.phone ??= (() => {
+          const h = new THREE.Group(); h.scale.setScalar(1 / wb.getWorldScale(new THREE.Vector3()).x); wb.add(h);
+          const m = box(h, 0.085, 0.17, 0.014, lam(0x0d0e12), 0, 0.12, 0.035); box(m, 0.07, 0.14, 0.004, glow(0x9fc4ff), 0, 0, 0.009); return m;
+        })();
+        ph.phone.visible = true;
+      }
+    }
+    return;
+  }
+  // stage 2: the pose, the flash, and off they go
+  player.x = ph.to.x; player.z = ph.to.z; player.h = ph.h;
+  santa.position.set(player.x, 0, player.z); face(santa, player.h);
+  face(q.fig, ph.h);
+  if (!q.fig.userData.frozen) { act(q.fig, 'Wave'); if (ph.t > 0.42) q.fig.userData.frozen = true; }      // arm up with the phone, held
+  pose(santa, 0, 0, 0);
+  if (!ph.shot && ph.t > ph.tC + 0.2) {
+    ph.shot = true;
+    play('shutter', 1);
+    snapPhoto();
+    const fl = $('flash'); fl.classList.remove('on'); void fl.offsetWidth; fl.classList.add('on');
+  }
+  if (ph.shot && ph.t > ph.tC + 1.0) endPhoto();
+}
+let nextChat = 0;
+// a passer-by Santa has walked up to says something, in that person's own voice
+function chat(q) {
+  if (voiceBusy()) { nextChat = game.clock + 0.8; return; }
+  nextChat = game.clock + rand(1.4, 2.6) / CHATTY; q.said = game.clock + rand(12, 18);
+  if (Math.random() > 0.85 * CHATTY) return;              // some just walk on
+  const fem = q.fig.userData.female, v = q.voice || (q.voice = { kind: fem ? 'sf' : 'sm', tag: pick(fem ? ['a', 't', 'g'] : ['x', 'y', 'z']), rate: rand(0.95, 1.05) });
+  const n = draw1(fem ? 'pf' : 'pm', fem ? 12 : 13);
+  if (!n) return;                         // everything has been said already tonight
+  toast('「' + (fem ? PED_F : PED_M)[n - 1] + '」', 'say');
+  const buf = SND['voice/' + (fem ? 'pf' : 'pm') + n + v.tag], ans = (fem ? REPLY_F : REPLY_M)[n - 1];
+  if (fem ? n === 5 : n === 13) startPhoto(q, buf ? buf.duration / v.rate : 1.5);      // "may I take a photo?" - he lets them; the voice is the asker's own, man or woman
+  else if (Math.random() < 0.6 * CHATTY && once('c' + ans)) santaReply('n_c' + ans, SANTA_C[ans - 1], (buf ? buf.duration / v.rate : 1.5) * 1000 + 300);
+  if (!VOICES || !ac || !buf) return;
+  const src = ac.createBufferSource(), g = ac.createGain();
+  voiceTake(buf, v.rate);
+  src.buffer = buf; src.playbackRate.value = v.rate; g.gain.value = 1.5;
+  src.connect(g).connect(ac.destination); src.start();
+}
+// a side view of each gun, rendered once from its model, for the weapon display
+const gunIcons = {};
+function gunIcon(type) {
+  if (gunIcons[type]) return gunIcons[type];
+  const W = 360, H = 150, rt = new THREE.WebGLRenderTarget(W, H), sc = new THREE.Scene(), g = gunModel(type);
+  sc.add(g, new THREE.HemisphereLight(0xffffff, 0x7a7f90, 3.2));
+  const sun = new THREE.DirectionalLight(0xffffff, 3); sun.position.set(1, 2, 3); sc.add(sun);
+  sc.environment = scene.environment;
+  g.updateMatrixWorld(true);
+  const bb = new THREE.Box3().setFromObject(g), c = bb.getCenter(new THREE.Vector3()), sz = bb.getSize(new THREE.Vector3());
+  const half = Math.max(sz.x / 2, (sz.y / 2) * (W / H)) * 1.06;
+  const cam = new THREE.OrthographicCamera(-half, half, half * H / W, -half * H / W, 0.01, 20);
+  cam.position.set(c.x, c.y, c.z + 5); cam.lookAt(c);
+  const oldTarget = renderer.getRenderTarget(), oldColor = renderer.getClearColor(new THREE.Color()), oldAlpha = renderer.getClearAlpha();
+  renderer.setRenderTarget(rt); renderer.setClearColor(0x000000, 0); renderer.clear(); renderer.render(sc, cam);
+  const px = new Uint8Array(W * H * 4);
+  renderer.readRenderTargetPixels(rt, 0, 0, W, H, px);
+  renderer.setRenderTarget(oldTarget); renderer.setClearColor(oldColor, oldAlpha);
+  rt.dispose();
+  const cv = document.createElement('canvas'); cv.width = W; cv.height = H;
+  const cx = cv.getContext('2d'), im = cx.createImageData(W, H);
+  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {            // flip top to bottom, and linear light -> screen values
+    const i = ((H - 1 - y) * W + x) * 4, o = (y * W + x) * 4;
+    for (let k = 0; k < 3; k++) im.data[o + k] = 255 * Math.pow(px[i + k] / 255, 1 / 2.2);
+    im.data[o + 3] = px[i + 3];
+  }
+  cx.putImageData(im, 0, 0);
+  return (gunIcons[type] = cv.toDataURL());
+}
+const GUN_SOUND = { pistol: ['shot_pistol', 0.55, 1], smg: ['shot_smg', 0.45, 1], shotgun: ['shot_shotgun', 0.9, 1], ak: ['shot_ak', 0.65, 1], minigun: ['shot_smg', 0.32, 1.3] };
+
+// ---------- physics ----------
+// pushes a circle out of every box it overlaps; returns the last contact normal or null
+function resolve(o, r) {
+  let n = null;
+  for (const b of colliders) {
+    const cx = clamp(o.x, b.x0, b.x1), cz = clamp(o.z, b.z0, b.z1);
+    let dx = o.x - cx, dz = o.z - cz;
+    const d2 = dx * dx + dz * dz;
+    if (d2 >= r * r) continue;
+    const thin = b.x1 - b.x0 < 1.6 && b.z1 - b.z0 < 1.6;      // a pole or a tree trunk rather than a wall
+    if (d2 > 1e-6) {
+      const d = Math.sqrt(d2);
+      dx /= d; dz /= d;
+      o.x = cx + dx * r; o.z = cz + dz * r;
+      n = { x: dx, z: dz, thin };
+    } else {                       // centre is inside: leave through the nearest face
+      const l = o.x - b.x0, rr = b.x1 - o.x, t = o.z - b.z0, bt = b.z1 - o.z, m = Math.min(l, rr, t, bt);
+      if (m === l) { o.x = b.x0 - r; n = { x: -1, z: 0 }; }
+      else if (m === rr) { o.x = b.x1 + r; n = { x: 1, z: 0 }; }
+      else if (m === t) { o.z = b.z0 - r; n = { x: 0, z: -1 }; }
+      else { o.z = b.z1 + r; n = { x: 0, z: 1 }; }
+    }
+  }
+  return n;
+}
+
+const CAR_R = 1.9;
+const CAR_W = 1.1;          // half the width of a car, with a little clearance
+function updateCar(c, dt, thr, steer) {
+  const fx = Math.sin(c.h), fz = Math.cos(c.h), lx = Math.cos(c.h), lz = -Math.sin(c.h);
+  let vf = c.vx * fx + c.vz * fz, vl = c.vx * lx + c.vz * lz;
+  if (thr > 0) vf += c.accel * thr * dt;
+  else if (thr < 0) vf -= (vf > 0.5 ? 30 : 11) * dt;
+  else vf *= Math.exp(-0.9 * dt);
+  vf = clamp(vf, -9, c.max);
+  vl *= Math.exp(-3.2 * dt);                  // snow: the tail slides out a bit
+  c.h += steer * 2.1 * dt * clamp(vf / 7, -1, 1);
+  c.vx = fx * vf + lx * vl; c.vz = fz * vf + lz * vl;
+  c.x += c.vx * dt; c.z += c.vz * dt;
+  let n = null;
+  if (c.tank) n = resolve(c, CAR_R);
+  else {                                      // the body is as wide as a car, not as wide as it is long: three circles down its length
+    const sx = Math.sin(c.h), sz = Math.cos(c.h), q = { x: 0, z: 0 };
+    for (const off of [1.35, 0, -1.35]) {
+      q.x = c.x + sx * off; q.z = c.z + sz * off;
+      const ox = q.x, oz = q.z, hit = resolve(q, CAR_W);
+      if (hit) { c.x += q.x - ox; c.z += q.z - oz; n = hit; }
+    }
+  }
+  if (n) {
+    const vn = c.vx * n.x + c.vz * n.z;
+    if (vn < 0) {
+      c.vx -= 1.4 * vn * n.x; c.vz -= 1.4 * vn * n.z;
+      c.vx *= 0.7; c.vz *= 0.7;
+      if (vn < -11) addDamage(c, Math.min(2, (-vn - 8) / 14));       // only hard hits count, harder ones count more
+      if (vn < -6 && c === player.car) { game.shake = Math.min(1, -vn / 20); sfx.bump(); if (vn < -9) santaSays(n.thin ? 'crashPole' : 'crashWall', 0.4); }      // a hard knock against a house or a pole: now and then he has something to say about it
+    }
+  }
+  if (!c.holdDoor && (!player.anim || player.anim.car !== c)) c.doorA = Math.max(0, c.doorA - dt * 4);
+  c.door.rotation.y = c.doorA;
+  c.body.rotation.z = clamp(vl * 0.03, -0.25, 0.25);
+  c.mesh.position.set(c.x, 0, c.z);
+  c.mesh.rotation.y = c.h;
+  for (const w of c.wheels) {
+    w.rotation.x += (vf * dt) / (0.46 * CAR_S);
+    if (w.name.includes('front')) w.rotation.y = steer * 0.45;
+  }
+  if (c.driver && !c.yanking) {
+    seatFigure(c.driver, c);
+    if (Math.random() < dt * 5) { const e = carPoint(c, -0.6, -2.4); puff(e.x, 0.5, e.z, 0.5, 0.5, 0.55, 1.2, 0.9); }   // engine running
+  }
+}
+
+function carsCollide() {
+  for (let i = 0; i < cars.length; i++) for (let j = i + 1; j < cars.length; j++) {
+    const a = cars[i], b = cars[j];
+    let dx = b.x - a.x, dz = b.z - a.z;
+    const d = Math.hypot(dx, dz), min = CAR_R * 1.8;
+    if (d >= min || d < 1e-4) continue;
+    dx /= d; dz /= d;
+    const ma = a.tank ? 25 : 1, mb = b.tank ? 25 : 1, wa = mb / (ma + mb), wb = ma / (ma + mb);      // a tank barely notices a car
+    a.x -= dx * (min - d) * wa; a.z -= dz * (min - d) * wa; b.x += dx * (min - d) * wb; b.z += dz * (min - d) * wb;
+    const rel = (b.vx - a.vx) * dx + (b.vz - a.vz) * dz;
+    if (rel < 0) {
+      if (rel < -10) { const dm = Math.min(2, (-rel - 7) / 14); addDamage(a, dm); addDamage(b, dm); }
+      const j2 = -rel * 1.6;
+      a.vx -= dx * j2 * wa; a.vz -= dz * j2 * wa; b.vx += dx * j2 * wb; b.vz += dz * j2 * wb;
+      if (a.tank !== b.tank && rel < -3) addDamage(a.tank ? b : a, 2);                    // being hit by a tank crushes a car
+      if (rel < -6 && (a === player.car || b === player.car)) { game.shake = Math.min(1, -rel / 20); sfx.bump(); }
+    }
+  }
+}
+
+// ---------- stealing a car ----------
+// run to the driver's door -> wrench it open -> drag the driver out -> climb in -> slam the door
+// what Santa says on his way to the door, before he opens it: the first car of the night always, after that now and then, never the same line twice
+const STEAL_LINES = ['ちょっと借りるぞ', '降りろ。配達だ', '悪いな、急ぎだ', 'サンタ特権だ', 'この車、徴用する', 'メリークリスマス。降りろ'];
+function stealLine(c) {
+  if (c.stolen) return 0;                 // already his: nothing to announce
+  const crew = !!c.driver;                // "get out" only makes sense with somebody inside
+  let n = 0;
+  if (once('q1')) n = 1;                  // the first car of the night: always "ちょっと借りるぞ", whatever else is going on
+  else if (voiceBusy() || game.home || (wantedLevel() > 0 && game.visible)) return 0;      // with the police closing in there is no time for talk: straight to the door
+  else if (Math.random() < 0.3 * CHATTY) {
+    const left = [2, 3, 4, 5, 6].filter((i) => !usedLines.has('q' + i) && (crew || (i !== 2 && i !== 6)));
+    if (left.length) { n = pick(left); usedLines.add('q' + n); }
+  }
+  if (!n) return 0;
+  const len = santaSound('n_q' + n, 1.45);
+  toast('「' + STEAL_LINES[n - 1] + '」', 'say');
+  santaQuiet = Math.max(santaQuiet, game.clock + 8);
+  if (len) voiceUntil = ac.currentTime + len - 0.05;      // the driver may shout the moment he has finished
+  return len || 1;
+}
+function beginSteal(c) {
+  const d = !!c.driver;
+  const T = { run: 0.35, open: 0.62, yank: d ? 1.3 : 0.62, sit: (d ? 1.3 : 0.62) + 0.38, end: (d ? 1.3 : 0.62) + 0.66 };
+  player.anim = { car: c, t: 0, T, from: { x: player.x, z: player.z, h: player.h }, wait: stealLine(c) };
+  player.anim.near = player.anim.wait > 0;      // wait: he finishes his line at the door before opening it
+  c.vx = c.vz = 0; c.ai = null;
+}
+function updateSteal(dt) {
+  const a = player.anim, c = a.car, T = a.T, t0 = a.t;
+  if (a.wait > 0) { a.wait -= dt; a.t += Math.min(dt, Math.max(0, T.run - 0.02 - a.t)); } else a.t += dt;      // holds at the door while he is speaking
+  const t = a.t, hit = (m) => t0 < m && t >= m;
+  const doorSpot = carPoint(c, a.near ? -1.52 : -2.0, c.S.seatZ - 0.1), faceCar = c.h + Math.PI / 2;      // near: he speaks first, standing close enough to rest a hand on the door
+  santa.scale.setScalar(1);
+  if (a.wait > 0 && t >= T.run - 0.03) {             // at the door, saying his line: he stands still with a hand on the handle
+    a.held = (a.held || 0) + dt;
+    player.x = doorSpot.x; player.z = doorSpot.z; player.h = faceCar;
+    pose(santa, 0, -1.2, -1.2);                      // reaches out...
+    if (santa.userData.stout) santa.userData.poseNow = { name: 'Reach', until: game.clock + 0.12 };
+    else if (a.held > 0.32 && !santa.userData.frozen) {   // ...then leans in and rests the hand on the door, and holds it there
+      santa.userData.frozen = true;
+      const b = (santa.userData.reach ??= (() => { const o = {}; santa.traverse((q) => { if (q.isBone && ['Abdomen', 'UpperArmR', 'LowerArmR'].includes(q.name)) o[q.name] = q; }); return o; })());
+      if (b.Abdomen && b.UpperArmR && b.LowerArmR) { b.Abdomen.rotateX(0.5); b.UpperArmR.rotateY(-0.6); b.UpperArmR.rotateZ(0.3); b.LowerArmR.rotateX(-0.6); }
+    }
+    santa.position.set(player.x, 0, player.z);
+    santa.rotation.set(0, player.h, 0);
+    return;
+  }
+  santa.userData.frozen = false;
+  if (t < T.run) {                                   // dash to the door
+    const k = smooth(t / T.run);
+    player.x = a.from.x + (doorSpot.x - a.from.x) * k; player.z = a.from.z + (doorSpot.z - a.from.z) * k;
+    player.h = angleLerp(a.from.h, faceCar, k);
+    const sw = Math.sin(t * 28) * 0.9;
+    pose(santa, sw, -sw, sw);
+    santa.position.set(player.x, 0, player.z);
+  } else if (t < T.open) {                           // grab the handle and pull
+    const k = smooth((t - T.run) / (T.open - T.run));
+    player.x = doorSpot.x; player.z = doorSpot.z; player.h = faceCar;
+    c.doorA = k * DOOR_OPEN;
+    pose(santa, 0, -0.3, -1.5 + k * 0.6);
+    santa.position.set(player.x, 0, player.z);
+  } else if (t < T.yank) {                           // haul the driver out and throw them on the snow
+    const k = (t - T.open) / (T.yank - T.open), v = c.driver;
+    c.yanking = true; v.visible = true;
+    const seat = carPoint(c, -0.42, c.S.seatZ), land = carPoint(c, -5.0, c.S.seatZ - 2.2);
+    const grab = smooth(k / 0.3), fly = smooth((k - 0.3) / 0.7);
+    pose(santa, 0, -1.6 + fly * 1.9, -1.6 + fly * 1.9);
+    santa.rotation.set(-0.25 * grab + 0.45 * fly, player.h + fly * 0.9, 0);
+    santa.position.set(player.x, 0, player.z);
+    v.position.set(seat.x + (land.x - seat.x) * fly, c.S.seatY + (0.35 - c.S.seatY) * fly + Math.sin(fly * Math.PI) * 1.3, seat.z + (land.z - seat.z) * fly);
+    v.scale.setScalar(SEAT_SCALE + (1 - SEAT_SCALE) * fly);
+    v.rotation.set(-fly * Math.PI / 2, c.h + fly * 2.5, fly * 0.6);
+    pose(v, 0.4, -2.6, -2.6);
+  } else if (t < T.sit) {                            // climb in
+    const k = smooth((t - T.yank) / (T.sit - T.yank)), seat = carPoint(c, -0.42, c.S.seatZ);
+    player.x = doorSpot.x + (seat.x - doorSpot.x) * k; player.z = doorSpot.z + (seat.z - doorSpot.z) * k;
+    player.h = angleLerp(faceCar, c.h, k);
+    santa.position.set(player.x, c.S.seatY * k + Math.sin(k * Math.PI) * 0.25, player.z);
+    santa.rotation.set(0, player.h, 0);
+    santa.scale.setScalar(1 - (1 - SEAT_SCALE) * k);
+    pose(santa, k * 1.3, -1.2 * k, -1.2 * k);
+  } else {                                           // slam the door
+    const k = smooth((t - T.sit) / (T.end - T.sit));
+    c.doorA = (1 - k) * DOOR_OPEN;
+    seatFigure(santa, c);
+  }
+  if (t < T.yank || t >= T.sit) santa.rotation.set(t >= T.open && t < T.yank ? santa.rotation.x : 0, player.h, 0);
+
+  if (hit(T.run)) sfx.doorOpen();
+  if (hit(T.open) && c.driver) { sfx.yelp(); { const sx = c.driver.userData.female ? 'f' : 'm', [f, t] = pick(SHOUTS_DRIVER.filter((l, i) => i === 0 || !usedLines.has(l[0] + sx))); speak([f + sx, t, 'm'], false); } }      // the yelp may recur, the sentences are said once
+  if (hit(T.yank) && c.driver) {
+    const v = c.driver;
+    game.crime++;
+    v.userData.runner = true;
+    victims.push({ fig: v, x: v.position.x, z: v.position.z, h: v.rotation.y, t: 0, state: 'down' });
+    c.driver = null; c.yanking = false;
+    sfx.thud(); game.shake = 0.25;
+  }
+  if (hit(T.sit)) { sfx.doorShut(); play('start', 0.5); if (!c.driver && !c.occupied && Math.random() < 0.35 * CHATTY && !voiceBusy() && once('s7')) santaMust(7, '借りるぞ。返さんけど'); }      // only for a parked car: nobody is shouting over him
+  if (t >= T.end) {
+    c.doorA = 0;
+    player.anim = null;
+    player.car = c;
+    game.stolen++; game.crime++;
+    if (c.police) { c.police = false; c.ai = null; c.stolen = true; toast('パトカーを奪った', 'good'); }
+    if (!c.stolen) { c.stolen = true; if (!c.occupied) { const left = SHOUTS_OWNER.filter((l) => !usedLines.has(l[0])); if (left.length) speak([...pick(left), 'm'], true, 0.8); } }
+  }
+}
+
+function updateVictims(dt) {
+  for (const v of victims) {
+    if (v.dead) { flyBody(v, dt); continue; }
+    v.t += dt;
+    const f = v.fig, dx = player.x - v.x, dz = player.z - v.z, d = Math.hypot(dx, dz);
+    if (v.state === 'down') {
+      if (v.t > 1.1) {                               // scramble back up
+        const k = smooth((v.t - 1.1) / 0.5);
+        f.rotation.set(-(1 - k) * Math.PI / 2, v.h, 0);
+        f.position.set(v.x, 0.35 * (1 - k), v.z);
+        pose(f, 0, -1.2 * (1 - k), -1.2 * (1 - k));
+        if (k >= 1) { v.state = 'chase'; v.t = 0; }
+      }
+      continue;
+    }
+    v.h = angleLerp(v.h, Math.atan2(dx, dz), 1 - Math.exp(-6 * dt));
+    let sw = 0;
+    if (v.state === 'chase') {
+      if (v.t > 7 || d > 55) v.state = 'angry';
+      else if (d > 3) {
+        v.x += Math.sin(v.h) * 6.2 * dt; v.z += Math.cos(v.h) * 6.2 * dt;
+        resolve(v, 0.5);
+        sw = Math.sin(v.t * 14) * 0.9;
+      }
+    }
+    f.position.set(v.x, sw ? Math.abs(Math.sin(v.t * 14)) * 0.12 : 0, v.z);
+    f.rotation.set(0, v.h, 0);
+    pose(f, sw, -sw, -2.7 + Math.sin(v.t * 16) * 0.35);          // shaking a fist
+  }
+}
+
+// ---------- actions ----------
+function nearestCar() {
+  let best = null, bd = 5.2;
+  for (const c of cars) {
+    if (c.wreck || c.tank) continue;
+    const d = Math.hypot(c.x - player.x, c.z - player.z);
+    if (d < bd) { bd = d; best = c; }
+  }
+  return best;
+}
+function use() {
+  if (game.mode !== 'play' || player.anim || player.climb) return;
+  if (player.roof) return;
+  if (player.car) {
+    const c = player.car;
+    player.car = null;
+    const p = carPoint(c, -2.4, c.S.seatZ - 0.4);
+    player.x = p.x; player.z = p.z; player.h = c.h;
+    resolve(player, 0.5);
+    c.doorA = DOOR_OPEN;
+    sfx.doorOpen();
+    santa.scale.setScalar(1);
+  } else {
+    const c = nearestCar();
+    if (c) beginSteal(c);
+  }
+}
+// distance from the player to the walls of a house
+function gapTo(h) {
+  return Math.hypot(Math.max(Math.abs(player.x - h.x) - h.w / 2, 0), Math.max(Math.abs(player.z - h.z) - h.d / 2, 0));
+}
+// height of a roof under a point: eaves at the walls, rising to the top over the middle of the house
+const _ray = new THREE.Raycaster(), _down = new THREE.Vector3(0, -1, 0), _from = new THREE.Vector3();
+function roofAt(h, x, z) {           // null where there is no roof under the point
+  _ray.set(_from.set(x, 60, z), _down);
+  const hit = _ray.intersectObject(h.mesh, true)[0];
+  return hit && hit.point.y > 1.5 ? hit.point.y : null;
+}
+function roofY(h, x, z) { return roofAt(h, x, z) ?? h.eave; }
+const nearChimney = (h) => Math.hypot(player.x - h.chimney.x, player.z - h.chimney.z) < 3.6;
+// Space: beside a wall, climb it; on the target's roof by the chimney, drop the present in
+function throwPresent() {
+  if (game.mode !== 'play' || player.anim || player.climb) return;
+  if (player.roof) {
+    const h = player.roof;
+    if (h !== game.target) { toast('この家ではない', 'bad'); sfx.no(); return; }
+    if (!nearChimney(h)) { toast('煙突のそばへ', 'bad'); sfx.no(); return; }
+    player.climb = { mode: 'drop', house: h, t: 0, gift: null };
+    return;
+  }
+  if (player.car) { toast(gapTo(game.target) < 14 ? '車を降りて壁へ' : '届け先はまだ先', 'bad'); sfx.no(); return; }
+  // any house can be climbed, the nearest wall wins
+  let h = null, best = 6.5;
+  for (const o of houses) { const g = gapTo(o); if (g < best) { best = g; h = o; } }
+  if (!h) { toast('家の壁まで近づけ', 'bad'); sfx.no(); return; }
+  const wx = clamp(player.x, h.x - h.w / 2 - 0.55, h.x + h.w / 2 + 0.55), wz = clamp(player.z, h.z - h.d / 2 - 0.55, h.z + h.d / 2 + 0.55);
+  let rx = clamp(wx, h.x - h.w / 2 + 1.4, h.x + h.w / 2 - 1.4), rz = clamp(wz, h.z - h.d / 2 + 1.4, h.z + h.d / 2 - 1.4);
+  // the footprint is not always a full rectangle: move the landing inwards until there is roof under and around it
+  const ex = rx, ez = rz, solid = (x, z) => roofAt(h, x, z) !== null && roofAt(h, x + 0.7, z) !== null && roofAt(h, x - 0.7, z) !== null && roofAt(h, x, z + 0.7) !== null && roofAt(h, x, z - 0.7) !== null;
+  for (let i = 0; i <= 10; i++) {
+    rx = ex + (h.x - ex) * i / 10; rz = ez + (h.z - ez) * i / 10;
+    if (solid(rx, rz)) break;
+  }
+  if (Math.random() < 0.4) grunt(7 + Math.floor(Math.random() * 2));
+  player.climb = { mode: 'up', house: h, t: 0, sx: player.x, sz: player.z, wx, wz, rx, rz, face: Math.atan2(rx - wx || h.x - wx, rz - wz || h.z - wz) };
+  sfx.toss();
+}
+// stepping past the edge of a roof: drop to the ground just outside the nearest wall
+function jumpDown() {
+  const h = player.roof, ex = h.w / 2 - Math.abs(player.x - h.x), ez = h.d / 2 - Math.abs(player.z - h.z);
+  let gx = player.x, gz = player.z;
+  if (ex < ez) gx = h.x + Math.sign(player.x - h.x || 1) * (h.w / 2 + 1.6); else gz = h.z + Math.sign(player.z - h.z || 1) * (h.d / 2 + 1.6);
+  if (ex > 0.3 && ez > 0.3) {             // stepped off into a recess of the house: land clear of the nearest outer wall on the side he was walking towards
+    const dx = player.x - (player.rx ?? player.x), dz = player.z - (player.rz ?? player.z);
+    gx = player.x; gz = player.z;
+    if (Math.abs(dx) > Math.abs(dz)) gx = h.x + Math.sign(dx) * (h.w / 2 + 1.6); else gz = h.z + Math.sign(dz || 1) * (h.d / 2 + 1.6);
+  }
+  player.climb = { mode: 'down', house: h, t: 0, sx: player.x, sy: player.y, sz: player.z, gx, gz, face: Math.atan2(gx - player.x, gz - player.z) };
+  player.roof = null;
+}
+// up: two steps and a jump onto the roof.  drop: present into the chimney.  down: step off the edge.
+function updateClimb(dt) {
+  const c = player.climb, h = c.house;
+  c.t += dt;
+  let x = player.x, y = player.y, z = player.z;
+  if (c.mode === 'up') {
+    const T1 = 0.3, T2 = T1 + 0.75, ry = roofY(h, c.rx, c.rz);
+    if (c.t < T1) {                                   // run-up to the wall
+      const k = smooth(c.t / T1);
+      x = c.sx + (c.wx - c.sx) * k; z = c.sz + (c.wz - c.sz) * k; y = 0;
+    } else if (c.t < T2) {                            // the leap: up past the eaves and onto the roof
+      const k = (c.t - T1) / (T2 - T1);
+      x = c.wx + (c.rx - c.wx) * smooth(k); z = c.wz + (c.rz - c.wz) * smooth(k);
+      y = ry * k + Math.sin(k * Math.PI) * 1.6;
+    } else {                                          // landed: control returns
+      Object.assign(player, { x: c.rx, z: c.rz, rx: c.rx, rz: c.rz, y: ry, h: c.face, roof: h, climb: null });
+      game.shake = 0.12; sfx.thud();
+      return;
+    }
+    pose(santa, 1, -0.5, 0.5);
+  } else if (c.mode === 'drop') {
+    const k = c.t / 0.9;
+    if (!c.gift) { c.gift = makePresent(); sfx.toss(); }
+    c.gift.position.set(player.x + (h.chimney.x - player.x) * Math.min(1, k * 1.4), player.y + 1.3 + Math.sin(Math.min(1, k * 1.4) * Math.PI) * 0.8 - Math.max(0, k - 0.7) * 6, player.z + (h.chimney.z - player.z) * Math.min(1, k * 1.4));
+    c.gift.rotation.y += dt * 7;
+    pose(santa, 0, -1.4, -1.4);
+    c.face = Math.atan2(h.chimney.x - player.x, h.chimney.z - player.z);
+    if (k >= 1) { scene.remove(c.gift); player.climb = null; delivered(h); return; }
+  } else {                                            // off the edge: a short drop and a landing
+    const k = c.t / 0.55;
+    x = c.sx + (c.gx - c.sx) * k; z = c.sz + (c.gz - c.sz) * k;
+    y = c.sy * (1 - k * k);
+    pose(santa, 1, -0.5, 0.5);
+    if (k >= 1) { Object.assign(player, { x: c.gx, z: c.gz, y: 0, h: c.face, climb: null }); game.shake = 0.18; sfx.thud(); return; }
+  }
+  Object.assign(player, { x, y, z });
+  santa.position.set(x, y, z);
+  santa.rotation.set(0, c.face, 0);
+}
+function delivered(h) {
+  h.done = true;
+  const gold = game.gold, base = Math.max(7, 14 - Math.floor(game.score / 3));   // the bonus shrinks as the night goes on
+  const bonus = gold ? base * 2 : base;
+  game.score += gold ? 2 : 1;
+  game.time += bonus;
+  toast((gold ? '特急便 ×2' : '配達完了') + '　+' + bonus + 's', 'good');
+  fireworks(h.chimney.x, h.chimney.y + 5, h.chimney.z); setTimeout(() => fireworks(h.chimney.x + rand(-3, 3), h.chimney.y + 8, h.chimney.z + rand(-3, 3)), 280);
+  ringFx(h.x, 0.3, h.z, 0xffd45e, Math.max(h.w, h.d) * 0.9);
+  play('boom2', 0.35, 1.9); setTimeout(() => play('boom1', 0.25, 2.1), 280);
+  if (h.home && Math.random() < 0.55 * CHATTY) setTimeout(thanks, 1100); else santaSays('done', 0.35);
+  pop('score');
+  const p = makePresent();
+  p.position.set(h.door.x + rand(-1, 1), 0.55, h.door.z + rand(0, 0.6));
+  p.rotation.y = rand(0, 3);
+  dropped.push(p);
+  pickTarget();
+}
+
+// ---------- input ----------
+const KEYMAP = { KeyW: 'up', ArrowUp: 'up', KeyS: 'down', ArrowDown: 'down', KeyA: 'left', ArrowLeft: 'left', KeyD: 'right', ArrowRight: 'right', KeyF: 'fire' };
+addEventListener('keydown', (e) => {
+  if (KEYMAP[e.code]) { keys[KEYMAP[e.code]] = true; e.preventDefault(); }
+  else if (e.code === 'KeyE' && !e.repeat) use();
+  else if (e.code === 'Tab') { e.preventDefault(); if (!e.repeat) nextWeapon(); }
+  else if (e.code === 'Space') { e.preventDefault(); if (!e.repeat && game.mode === 'play') throwPresent(); }
+  else if (e.code === 'Enter' && game.mode !== 'play') start();
+});
+addEventListener('keyup', (e) => { if (KEYMAP[e.code]) keys[KEYMAP[e.code]] = false; });
+addEventListener('blur', () => { for (const k in keys) keys[k] = false; });
+
+if ('ontouchstart' in window || navigator.maxTouchPoints > 0) $('touch').classList.add('on');
+for (const b of document.querySelectorAll('#touch button')) {
+  const k = b.dataset.k, a = b.dataset.a;
+  b.addEventListener('pointerdown', (e) => { e.preventDefault(); if (k) keys[k] = true; else if (a === 'use') use(); else if (a === 'swap') nextWeapon(); else throwPresent(); });
+  for (const ev of ['pointerup', 'pointercancel', 'pointerleave']) b.addEventListener(ev, () => { if (k) keys[k] = false; });
+}
+
+function start() {
+  initAudio();
+  if (ac && ac.state === 'suspended') ac.resume();
+  reset();
+  music(false);
+  game.mode = 'play';
+  document.body.classList.add('playing');
+  $('title').classList.add('hidden');
+  $('over').classList.add('hidden');
+}
+// ---------- enemies ----------
+const police = [];        // every patrol car spawned this run (c.police is false once Santa has stolen it)
+let bustT = 0, safeT = 0, sirenT = 0;
+// stars follow the crimes committed: theft 1, dragging a driver out 1, wrecking a patrol car 2, killing someone 3
+const STAR_AT = [1, 4, 8, 14, 22];
+const wantedLevel = () => STAR_AT.filter((n) => game.crime >= n).length;
+
+function farCorner() {     // a junction out of sight but not far away
+  const all = [];
+  for (let k = 0; k <= N; k++) for (let l = 0; l <= N; l++) all.push({ x: roadC(k), z: roadC(l) });
+  const dist = (p) => Math.hypot(p.x - player.x, p.z - player.z);
+  const ok = all.filter((p) => dist(p) > 95 && dist(p) < 165);
+  return pick(ok.length ? ok : all.filter((p) => dist(p) > 60));
+}
+function spawnPolice(kind) {
+  const p = farCorner();
+  if (kind === 'tank') return spawnTank(p);
+  const c = makeCar(p.x, p.z, 0, kind === 'swat' ? 'swat' : 'police', false);
+  const crew = kind === 'swat' ? 4 : wantedLevel() >= 2 ? 2 : 1;
+  Object.assign(c, { police: true, swat: kind === 'swat', max: kind === 'swat' ? 27 : 30, accel: 21, stuck: 0, rev: 0, node: null, ai: null, lead: police.length % 2 === 1, alive: crew, out: 0 });
+  c.bar = [box(c.body, 0.5, 0.2, 0.3, glow(0xff2020), -0.42, c.S.roof + 0.08, -0.1), box(c.body, 0.5, 0.2, 0.3, glow(0x2060ff), 0.42, c.S.roof + 0.08, -0.1)];
+  police.push(c);
+  return c;
+}
+// level 5: a tank. It drives like a patrol car, shrugs off small arms and shells Santa from a distance.
+function spawnTank(p) {
+  const g = new THREE.Group(), body = new THREE.Group(), olive = lam(0x46553a), dark = lam(0x262e20), track = lam(0x141518);
+  g.add(body);
+  box(body, 3.3, 1.0, 6.6, olive, 0, 1.3, 0); box(body, 3.0, 0.35, 5.4, dark, 0, 1.95, -0.2); box(body, 3.3, 0.5, 1.2, olive, 0, 1.0, 3.2).rotation.x = -0.5;
+  for (const sx of [-1, 1]) {
+    box(body, 0.85, 1.25, 7.0, track, sx * 1.75, 0.63, 0);
+    for (let i = -3; i <= 3; i++) { const w = mesh(body, CYL, dark, sx * 2.2, 0.6, i * 1.0); w.rotation.z = Math.PI / 2; w.scale.set(0.5, 0.08, 0.5); }
+  }
+  const turret = new THREE.Group();
+  mesh(turret, CYL, olive, 0, 0, 0).scale.set(1.45, 0.85, 1.45);
+  box(turret, 1.6, 0.6, 1.4, olive, 0, 0, -1.3);
+  box(turret, 0.34, 0.34, 4.4, dark, 0, 0.05, 3.0); box(turret, 0.5, 0.5, 0.7, dark, 0, 0.05, 5.2);
+  box(turret, 0.5, 0.3, 0.5, dark, 0.6, 0.55, -0.2);
+  turret.position.y = 2.5;
+  body.add(turret);
+  g.traverse((o) => { if (o.isMesh) o.castShadow = o.receiveShadow = true; });
+  scene.add(g);
+  const c = { mesh: g, body, door: new THREE.Group(), doorA: 0, wheels: [], S: { seatZ: 0, seatY: 0, roof: 3 }, x: p.x, z: p.z, h: 0, vx: 0, vz: 0, home: { x: p.x, z: p.z, h: 0 },
+    occupied: false, driver: null, stolen: false, max: 12, accel: 9, police: true, tank: true, armor: 0.08, turret, fireT: 4, stuck: 0, rev: 0, node: null, ai: null, lead: false, alive: 0, out: 0,
+    bar: [{ visible: true }, { visible: true }] };
+  cars.push(c); police.push(c);
+  return c;
+}
+// drives along the street grid towards the player, then straight at them when close
+function policeAI(c, dt) {
+  const gx = game.seen.x, gz = game.seen.z;             // where Santa is, or was last seen
+  const d = Math.hypot(gx - c.x, gz - c.z), sp = Math.hypot(c.vx, c.vz);
+  const aligned = Math.abs(gx - c.x) < 6 || Math.abs(gz - c.z) < 6;        // on the same street as the target
+  const direct = d < 16 || (d < 36 && aligned);         // otherwise stay on the road grid instead of cutting through gardens
+  // every other patrol car aims ahead of the player to cut them off
+  const lead = c.lead && player.car && game.visible ? 1.4 : 0;
+  let tx = gx + (player.car ? player.car.vx : 0) * lead, tz = gz + (player.car ? player.car.vz : 0) * lead;
+  if (!direct) {
+    if (!c.node || Math.hypot(c.node.x - c.x, c.node.z - c.z) < 5) {
+      const snap = (v) => roadC(clamp(Math.round((v + HALF - ROAD / 2) / PITCH), 0, N));
+      const cx = snap(c.x), cz = snap(c.z);
+      if (Math.hypot(cx - c.x, cz - c.z) > 7) c.node = { x: cx, z: cz };
+      else {
+        let bd = 1e9;
+        for (const [ox, oz] of [[PITCH, 0], [-PITCH, 0], [0, PITCH], [0, -PITCH]]) {
+          const nx = cx + ox, nz = cz + oz;
+          if (Math.abs(nx) > HALF || Math.abs(nz) > HALF) continue;
+          const nd = Math.hypot(gx - nx, gz - nz);
+          if (nd < bd) { bd = nd; c.node = { x: nx, z: nz }; }
+        }
+      }
+    }
+    tx = c.node.x; tz = c.node.z;
+  } else c.node = null;
+  let diff = Math.atan2(tx - c.x, tz - c.z) - c.h;
+  diff = Math.atan2(Math.sin(diff), Math.cos(diff));
+  const stop = { thr: sp > 2 ? -1 : 0, steer: 0 };
+  if (!game.visible && d < 12) { c.ai = stop; return; }                              // reached the last known position: wait there
+  if (!player.car && game.visible && d < (aligned ? 13 : 34)) { c.ai = stop; return; }   // Santa is on foot nearby: pull up so the crew can get out
+  c.stuck = sp < 1.5 && d > 6 ? c.stuck + dt : 0;
+  if (c.stuck > 1.2) { c.rev = 1.0; c.stuck = 0; }
+  if (c.rev > 0) { c.rev -= dt; c.ai = { thr: -1, steer: -Math.sign(diff) }; return; }
+  const corner = c.node && Math.hypot(c.node.x - c.x, c.node.z - c.z) < 24 && sp > 10;   // brake properly before turning at a junction
+  const boxIn = d < 11 && sp > 5;                    // close: brake and box the player in
+  c.ai = { thr: corner || boxIn ? -1 : Math.abs(diff) > 1.3 ? 0.35 : d < 11 ? 0.5 : 1, steer: clamp(diff * 2.5, -1, 1) };
+}
+function busted() {
+  const arrest = officers.filter((o) => !o.dead).sort((a, b) => Math.hypot(a.x - player.x, a.z - player.z) - Math.hypot(b.x - player.x, b.z - player.z))[0];
+  if (arrest) { officers.splice(officers.indexOf(arrest), 1); arrest.car.out--; }
+
+  santa.userData.frozen = false;
+  if (player.climb) { Object.assign(player, { x: player.climb.sx ?? player.x, z: player.climb.sz ?? player.z, y: 0, climb: null, roof: null }); }      // dragged off the wall
+  const dist = (c) => Math.hypot(c.x - player.x, c.z - player.z);
+  const pc = police.filter((c) => c.police).sort((a, b) => dist(a) - dist(b))[0];
+  game.mode = 'busted';
+  if (engGain) engGain.gain.value = 0;
+  if (player.car) {                       // dragged out of the stolen car
+    const c = player.car;
+    player.car = null;
+    c.vx = c.vz = 0;
+    const p = carPoint(c, -2.4, c.S.seatZ - 0.4);
+    player.x = p.x; player.z = p.z; player.h = c.h + Math.PI / 2;
+    resolve(player, 0.5);
+    c.doorA = DOOR_OPEN; c.holdDoor = true;
+  }
+  santa.scale.setScalar(1);
+  const cop = arrest ? arrest.fig : makeFigure(0x1f2a4a, false);
+  const s = carPoint(pc, -2.0, pc.S.seatZ);
+  Object.assign(pc, { holdDoor: true, doorA: DOOR_OPEN, vx: 0, vz: 0 });
+  if (arrest) { s.x = arrest.x; s.z = arrest.z; }
+  game.bust = { t: 0, cop, x: s.x, z: s.z, h: pc.h, sh: player.h, down: 0, cuffed: false, clicked: false, done: false };
+  clearTimeout(toastTimer); $('toast').className = '';
+  $('lights').classList.add('on');
+  sfx.doorOpen(); sfx.no(); game.shake = 0.5;
+}
+// hands up -> the officer runs over from the patrol car -> Santa is shoved face down and cuffed
+function updateBust(dt) {
+  const b = game.bust;
+  b.t += dt;
+  // the officer ends up kneeling beside Santa's back, facing across him
+  const tx = player.x + Math.sin(b.sh) * 0.9 + Math.cos(b.sh) * 1.0, tz = player.z + Math.cos(b.sh) * 0.9 - Math.sin(b.sh) * 1.0;
+  const dx = tx - b.x, dz = tz - b.z, d = Math.hypot(dx, dz);
+  let sw = 0;
+  if (!b.cuffed && d > 0.2 && b.t < 2.2) {
+    const st = Math.min(d, 10 * dt);
+    b.x += (dx / d) * st; b.z += (dz / d) * st;
+    b.h = Math.atan2(dx, dz);
+    sw = Math.sin(b.t * 18) * 0.9;
+  } else {
+    if (!b.cuffed) { b.cuffed = true; b.rt = 0; b.x = tx; b.z = tz; sfx.thud(); game.shake = 0.45; startSlow('busted', 'BUSTED'); }
+    b.h = angleLerp(b.h, b.sh - Math.PI / 2, 1 - Math.exp(-10 * dt));
+    b.down = Math.min(1, b.down + dt / 0.35);
+  }
+  const k = smooth(b.down);
+  if (k >= 1 && !b.clicked) { b.clicked = true; note(2100, 0, 0.05, 'square', 0.08); note(1700, 0.12, 0.06, 'square', 0.08); }
+  const tremble = b.cuffed ? 0 : Math.sin(b.t * 40) * 0.06;
+  santa.position.set(player.x, 0.3 * k, player.z);
+  santa.rotation.set(k * Math.PI / 2, b.sh, 0);
+  pose(santa, 0, -3.0 + tremble + k * 3.9, -3.0 - tremble + k * 3.9);          // hands up, then pinned behind the back
+  b.cop.position.set(b.x, sw ? Math.abs(Math.sin(b.t * 18)) * 0.12 : 0, b.z);
+  b.cop.rotation.set(k * 0.55, b.h, 0);
+  pose(b.cop, sw, sw ? -sw : -1.4 * k - 0.2, sw ? sw : -1.4 * k - 0.2);
+  player.h += dt * 0.35;                                                       // the camera circles the scene
+  if (b.cuffed) b.rt += game.realDt ?? dt;
+  if (b.cuffed && b.rt > 3.4 && !b.done) { b.done = true; finish(true); }
+}
+const officers = [];       // police on foot: they get out of the patrol car, chase Santa, arrest him or shoot
+const shells = [];         // tank shells in flight
+let heli = null, heliT = 6;
+const ARREST_TIME = 0.35;  // an officer on foot who gets a hand on Santa has him almost at once
+const LEVEL_NEWS = ['', '通報された', '警官が発砲を始めた', 'ヘリコプター出動', 'SWAT 出動', '戦車出動'];
+
+// Santa takes a hit: on foot it costs health, in a car it damages the car instead
+function hurt(n) {
+  if (game.mode !== 'play') return;
+  if (player.car) { addDamage(player.car, n / 14); n *= 0.3; }      // the car takes most of it, but rounds still come through the glass
+  game.hp -= n; game.hitT = 0; game.hurtA = 0.8;
+  game.shake = Math.max(game.shake, 0.25);
+  note(120, 0, 0.12, 'sawtooth', 0.12, -60);
+  if (game.hp > 0) { if (Math.random() < 0.6) grunt(1 + Math.floor(Math.random() * 6)); if (game.hp < 35) santaSays('bleeding', 0.3); else santaSays('shot', 0.12); return; }
+  gruntQuiet = 0; grunt(9);
+  game.hp = 0; game.mode = 'dead';
+  game.death = { t: 0, rt: 0, done: false };
+  startSlow('wasted', 'WASTED');
+  player.climb = null;
+  santa.userData.frozen = false; santa.rotation.set(0, player.h, 0);
+  act(santa, 'Death');
+  if (engGain) engGain.gain.value = 0;
+}
+function updateDeath(dt) {
+  const d = game.death;
+  d.t += dt;
+  santa.position.set(player.x, player.y, player.z);
+  player.h += dt * 0.25;                         // the camera drifts round the body
+  d.rt += game.realDt ?? dt;
+  if (d.rt > 3.6 && !d.done) { d.done = true; finish('shot'); }
+}
+// one round fired at Santa from (x, y, z): the chance to hit falls with distance and with how fast he is moving
+function enemyShot(x, y, z, dmg, acc) {
+  const d = Math.hypot(player.x - x, player.z - z);
+  const speed = player.car ? Math.hypot(player.car.vx, player.car.vz) : keys.up ? 8.5 : 0;
+  const hit = Math.random() < clamp(acc * (1 - d / 95) * (1 - speed / 55), 0.03, 0.9);
+  const to = new THREE.Vector3(player.x + (hit ? 0 : rand(-3, 3)), player.y + (hit ? 1.1 : rand(0, 2.5)), player.z + (hit ? 0 : rand(-3, 3)));
+  const m = box(scene, 0.06, 0.06, Math.hypot(to.x - x, to.y - y, to.z - z), glow(0xfff0a0), (x + to.x) / 2, (y + to.y) / 2, (z + to.z) / 2);
+  m.lookAt(to);
+  tracers.push({ m, t: 0 });
+  play('shot_pistol', 0.5 * farVol(x, z, 90), rand(0.95, 1.1));
+  if (hit) hurt(dmg);
+}
+function deployOfficers(c) {
+  for (let i = 0; i < c.alive; i++) {
+    const p = carPoint(c, -2.0 - (i % 2) * 1.2, c.S.seatZ - Math.floor(i / 2) * 1.6), fig = makeFigure(c.swat ? 0x101010 : 0x1f2a4a, false);
+    const o = { fig, x: p.x, z: p.z, h: c.h, car: c, dead: false, cop: true, swat: c.swat, hp: c.swat ? 3 : 1, shootT: rand(0.4, 1.2) };
+    resolve(o, 0.5);
+    fig.position.set(o.x, 0, o.z);
+    officers.push(o);
+  }
+  c.out = c.alive; c.deployT = 0; c.doorA = DOOR_OPEN;
+  sfx.doorOpen();
+}
+const rings = [];
+function ringFx(x, y, z, color, size = 6) {          // a ring of light spreading out along the ground
+  const m = mesh(scene, new THREE.RingGeometry(0.82, 1, 40), new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.9, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending }), x, y, z);
+  m.rotation.x = -Math.PI / 2;
+  rings.push({ m, t: 0, size });
+}
+function fireworks(x, y, z) {                         // a burst of coloured sparks, as over a house that has had its present
+  const n = 110, pos = new Float32Array(n * 3), col = new Float32Array(n * 3), vel = [], c3 = new THREE.Color();
+  for (let i = 0; i < n; i++) {
+    pos[i * 3] = x; pos[i * 3 + 1] = y; pos[i * 3 + 2] = z;
+    const a = rand(0, 6.28), e = rand(-0.6, 1.5), v = rand(6, 15);
+    vel.push(Math.cos(a) * Math.cos(e) * v, Math.sin(e) * v + 4, Math.sin(a) * Math.cos(e) * v);
+    c3.set(pick(BULB_COLORS)); col[i * 3] = c3.r; col[i * 3 + 1] = c3.g; col[i * 3 + 2] = c3.b;
+  }
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+  geo.setAttribute('color', new THREE.BufferAttribute(col, 3));
+  const pts = new THREE.Points(geo, new THREE.PointsMaterial({ size: 1.1, map: TEX.dot, vertexColors: true, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending }));
+  pts.frustumCulled = false;
+  scene.add(pts);
+  bursts.push({ pts, vel, t: 0 });
+}
+const pop = (id) => { const el = $(id); el.classList.remove('pop'); void el.offsetWidth; el.classList.add('pop'); };
+const fires = [], debris = [];     // things left burning, and bits flung out of explosions
+function wreckage(x, y, z, n) {
+  for (let i = 0; i < n; i++) {
+    const m = box(scene, rand(0.2, 0.7), rand(0.1, 0.3), rand(0.2, 0.9), lam(0x1a1a1e), x, y, z), a = rand(0, 6.28), v = rand(4, 13);
+    debris.push({ m, vx: Math.cos(a) * v, vz: Math.sin(a) * v, vy: rand(5, 13), t: 0 });
+  }
+}
+function updateFires(dt) {
+  for (let i = fires.length - 1; i >= 0; i--) {
+    const f = fires[i];
+    f.t += dt;
+    if (f.again && f.t > f.again) { f.again = 0; explode(f.x + rand(-2, 2), f.z + rand(-2, 2)); }      // fuel goes up a moment later
+    if (Math.random() < dt * 30) puff(f.x + rand(-1.2, 1.2), 0.6, f.z + rand(-1.2, 1.2), 1, rand(0.35, 0.7), 0.1, rand(2, 5), 0.6);
+    if (Math.random() < dt * 14) puff(f.x + rand(-1, 1), 1.5, f.z + rand(-1, 1), 0.08, 0.08, 0.08, rand(2, 4), 1.6);
+    if (f.t > f.life) fires.splice(i, 1);
+  }
+  for (let i = debris.length - 1; i >= 0; i--) {
+    const d = debris[i];
+    d.t += dt; d.vy -= 24 * dt;
+    d.m.position.x += d.vx * dt; d.m.position.y += d.vy * dt; d.m.position.z += d.vz * dt;
+    d.m.rotation.x += dt * 9; d.m.rotation.z += dt * 7;
+    if (d.m.position.y < 0.1) { d.m.position.y = 0.1; d.vx *= 0.6; d.vz *= 0.6; d.vy = Math.abs(d.vy) * 0.3; if (d.t > 2.5) { d.vx = d.vz = d.vy = 0; } }
+    if (d.t > 20) { scene.remove(d.m); debris.splice(i, 1); }
+  }
+}
+function makeHeli() {
+  const g = new THREE.Group(), dark = lam(0x18203a), glass = lam(0x5a7fb5), grey = lam(0x2a2f3a);
+  mesh(g, BALL, dark, 0, 0, 0).scale.set(1.3, 1.15, 2.5);
+  mesh(g, BALL, glass, 0, 0.12, 1.25).scale.set(1.02, 0.82, 1.25);
+  box(g, 0.32, 0.32, 4.4, dark, 0, 0.3, -3.7); box(g, 0.1, 1.3, 0.8, dark, 0, 0.9, -5.7); box(g, 1.6, 0.08, 0.5, dark, 0, 0.4, -5.6);
+  const rotor = new THREE.Group();
+  box(rotor, 9.5, 0.06, 0.42, grey, 0, 0, 0); box(rotor, 0.42, 0.06, 9.5, grey, 0, 0, 0);
+  rotor.position.y = 1.45; g.add(rotor); box(g, 0.2, 0.5, 0.2, grey, 0, 1.2, 0);
+  const tail = new THREE.Group();
+  box(tail, 0.06, 1.9, 0.18, grey, 0, 0, 0); tail.position.set(0.24, 0.9, -5.7); g.add(tail);
+  for (const sx of [-1, 1]) { box(g, 0.12, 0.12, 3.4, grey, sx * 1.05, -1.45, 0.2); for (const z of [-0.7, 1.1]) box(g, 0.08, 0.6, 0.08, grey, sx * 0.85, -1.1, z); }
+  box(g, 0.25, 0.18, 0.25, glow(0xff2020), 0, -1.0, -1.2); box(g, 0.4, 0.3, 0.4, glow(0xdfeaff), 0, -0.9, 1.6);
+  scene.add(g);
+  const spot = new THREE.SpotLight(0xd8e6ff, 5, 70, 0.2, 0.7, 0.5);       // a pale pool of light, not a floodlight
+  scene.add(spot, spot.target);
+  const p = farCorner();
+  return { g, rotor, tail, spot, x: p.x, z: p.z, y: 24, hp: 26, a: rand(0, 6.28), burst: 0, pause: 2, shotT: 0, chop: 0, dead: false, vy: 0 };
+}
+function updateHeli(dt, lvl) {
+  if (!heli) {
+    if (lvl >= 3 && (heliT -= dt) <= 0) heli = makeHeli();
+    return;
+  }
+  const h = heli;
+  if (heliGain) heliGain.gain.value = h.dead ? 0.25 : 0.15 + 0.6 * farVol(h.x, h.z, 110);
+  h.rotor.rotation.y += dt * 32; h.tail.rotation.x += dt * 40;
+  if (h.dead) {                                  // shot down: spins into the ground and blows up
+    h.vy -= 14 * dt; h.y += h.vy * dt; h.g.rotation.y += dt * 5; h.g.rotation.z = 0.5;
+    puff(h.x, h.y, h.z, 0.1, 0.1, 0.1, 2, 1.2); puff(h.x + rand(-1, 1), h.y, h.z + rand(-1, 1), 1, rand(0.4, 0.7), 0.1, rand(2, 5), 0.5);
+    if (h.y <= 1.5) {
+      if (heliGain) heliGain.gain.value = 0;
+      explode(h.x, h.z);
+      scene.remove(h.spot, h.spot.target);
+      h.g.position.set(h.x, 0.9, h.z); h.g.rotation.set(0.2, h.g.rotation.y, 1.1);          // the hulk stays where it fell, burning
+      h.g.traverse((o) => { if (o.isMesh) o.material = lam(0x151517); });
+      h.rotor.rotation.x = 0.5;
+      fires.push({ x: h.x, z: h.z, t: 0, life: 14, again: 0.7, junk: h.g });
+      wreckage(h.x, 1.5, h.z, 14);
+      heli = null; heliT = 30;
+      return;
+    }
+  } else {
+    if (h.hp <= 0) { h.dead = true; game.crime += 4; toast('ヘリコプター撃墜', 'good'); h.spot.intensity = 0; return; }
+    h.a += dt * 0.45;                              // circles Santa, keeping its distance
+    const tx = player.x + Math.cos(h.a) * 17, tz = player.z + Math.sin(h.a) * 17, dx = tx - h.x, dz = tz - h.z, d = Math.hypot(dx, dz), v = Math.min(d * 1.5, 26);
+    if (d > 0.01) { h.x += (dx / d) * v * dt; h.z += (dz / d) * v * dt; }
+    h.y += (24 + player.y * 0.5 + Math.sin(game.clock * 0.8) * 1.2 - h.y) * Math.min(1, dt * 2);
+    h.g.rotation.set(0.12, Math.atan2(player.x - h.x, player.z - h.z), 0);
+    h.spot.position.set(h.x, h.y - 1, h.z);
+    h.spot.target.position.set(player.x, player.y, player.z);
+    if (h.burst > 0) {                             // bursts from the door gun
+      h.burst -= dt;
+      if ((h.shotT -= dt) <= 0) { h.shotT = 0.16; enemyShot(h.x, h.y - 1, h.z, 5, 0.34); }
+      if (h.burst <= 0) h.pause = rand(1.8, 2.8);
+    } else if ((h.pause -= dt) <= 0) h.burst = 1.1;
+  }
+  h.g.position.set(h.x, h.y, h.z);
+}
+function updateEnemies(dt, playing, speed) {
+  // health: a red flash when hit, slow recovery once nobody has hit Santa for a while
+  game.hurtA = Math.max(0, game.hurtA - dt * 1.6);
+  $('hurt').style.opacity = game.hurtA;
+  $('hpbar').style.width = game.hp + '%';
+  $('hp').classList.toggle('low', game.hp < 35);
+  for (let i = shells.length - 1; i >= 0; i--) {   // tank shells keep flying even after the game ends
+    const sh = shells[i];
+    sh.t += dt / sh.T;
+    sh.m.position.lerpVectors(sh.from, sh.to, Math.min(1, sh.t));
+    puff(sh.m.position.x, sh.m.position.y, sh.m.position.z, 0.5, 0.5, 0.5, 0.4, 0.3);
+    if (sh.t >= 1) { explode(sh.to.x, sh.to.z); scene.remove(sh.m); shells.splice(i, 1); }
+  }
+  if (!playing) return;
+  safeT -= dt;
+  game.hitT += dt;
+  if (game.hitT > 6) game.hp = Math.min(100, game.hp + 7 * dt);
+  const active = police.filter((c) => c.police);
+  if (police.length - active.length > 5) {          // tow away the oldest wreck
+    const old = police.find((c) => !c.police && c !== player.car && !c.out);
+    if (old) { scene.remove(old.mesh); police.splice(police.indexOf(old), 1); cars.splice(cars.indexOf(old), 1); }
+  }
+  // each star brings something new: 1 patrol cars, 2 they open fire, 3 helicopter, 4 SWAT, 5 tank
+  const lvl = wantedLevel();
+  if (lvl > game.lastLevel) { santaSays('cops', 0.35); game.lastLevel = lvl; game.calmT = 0; if (!game.visible) Object.assign(game.seen, { x: player.x, z: player.z }); }
+  game.visible = (heli && !heli.dead) || active.some((c) => !(c.disabled > 0) && Math.hypot(c.x - player.x, c.z - player.z) < 80)
+    || officers.some((o) => !o.dead && Math.hypot(o.x - player.x, o.z - player.z) < 60);
+  if (game.visible || !lvl) { game.seen.x = player.x; game.seen.z = player.z; game.calmT = 0; }
+  else if (!active.length) game.calmT = 0;            // nobody has arrived yet: the call still stands
+  else if ((game.calmT += dt) > 16) {                 // lost them: one star less, and the furthest car is called off
+    game.crime = lvl > 1 ? STAR_AT[lvl - 2] : 0; game.lastLevel = lvl - 1; game.calmT = 0;
+    const far = active.filter((c) => !c.out).sort((a, b) => Math.hypot(b.x - player.x, b.z - player.z) - Math.hypot(a.x - player.x, a.z - player.z))[0];
+    if (far) { scene.remove(far.mesh); police.splice(police.indexOf(far), 1); cars.splice(cars.indexOf(far), 1); }
+  }
+  $('stars').classList.toggle('cool', lvl > 0 && !game.visible);
+  if (active.length < lvl) {
+    game.copT += dt;
+    if (game.copT > (police.length ? 8 : 15)) {
+      game.copT = 0;
+      spawnPolice(lvl >= 5 && !active.some((c) => c.tank) ? 'tank' : lvl >= 4 && !active.some((c) => c.swat) ? 'swat' : 'police');
+      toast('パトカー接近', 'bad');
+    }
+  } else game.copT = 0;
+  updateHeli(dt, lvl);
+  updateFires(dt);
+  for (let i = rings.length - 1; i >= 0; i--) { const r = rings[i]; r.t += dt / 0.55; r.m.scale.setScalar(1 + r.t * r.size); r.m.material.opacity = Math.max(0, 0.9 * (1 - r.t)); if (r.t >= 1) { scene.remove(r.m); rings.splice(i, 1); } }
+  for (const st of stains) if (st.t < 3) { st.t += dt; st.m.scale.setScalar(Math.min(1, st.t / 3) * st.r + 0.02); }
+  let near = false;
+  for (const c of active) {
+    const dx = player.x - c.x, dz = player.z - c.z, d = Math.hypot(dx, dz);
+    if (d < 75) near = true;
+    c.bar[0].visible = Math.floor(game.clock * 6) % 2 === 0; c.bar[1].visible = !c.bar[0].visible;
+    if (c.tank) {                                   // turret tracks Santa; a shell every few seconds
+      c.turret.rotation.y = Math.atan2(dx, dz) - c.h;
+      if ((c.fireT -= dt) <= 0 && d < 85 && d > 8) {
+        c.fireT = 4.2;
+        const from = new THREE.Vector3(c.x + (dx / d) * 5.5, 2.6, c.z + (dz / d) * 5.5), m = mesh(scene, BALL, lam(0x23262c), from.x, from.y, from.z);
+        m.scale.setScalar(0.3);
+        shells.push({ m, from, to: new THREE.Vector3(player.x, player.y + 0.5, player.z), t: 0, T: Math.max(0.45, d / 55) });
+        for (let i = 0; i < 8; i++) puff(from.x, from.y, from.z, 1, 0.7, 0.3, rand(0.5, 3), 0.25);
+        play('cannon', 0.4 + 0.6 * farVol(c.x, c.z, 90), 0.8); if (d < 50) game.shake = Math.max(game.shake, 0.3);
+      }
+      continue;
+    }
+    // from two stars up, the crew shoot from the moving car
+    if (lvl >= 2 && !c.out && !(c.disabled > 0) && d < 32 && (c.shootT = (c.shootT ?? 1) - dt) <= 0) { c.shootT = rand(0.9, 1.7); enemyShot(c.x, 1.2, c.z, 6, 0.32); }
+    // once the car has pulled up next to Santa on foot, the crew climb out
+    if (!c.out && c.alive > 0 && !player.car && game.visible && !(c.disabled > 0) && !c.wreck && d < 37 && Math.hypot(c.vx, c.vz) < 5) {
+      c.deployT = (c.deployT || 0) + dt;
+      if (c.deployT > 1.3) deployOfficers(c);
+    } else if (!c.out) c.deployT = 0;
+  }
+  let held = false;
+  for (let i = officers.length - 1; i >= 0; i--) {
+    const o = officers[i];
+    if (o.dead) { flyBody(o, dt); continue; }
+    const c = o.car, armed = lvl >= 2 || o.swat;
+    const back = !!player.car || !c.police || c.wreck || Math.hypot(player.x - o.x, player.z - o.z) > 60;   // give up and return to the car
+    const dx = (back ? c.x : player.x) - o.x, dz = (back ? c.z : player.z) - o.z, d = Math.hypot(dx, dz);
+    o.h = Math.atan2(dx, dz);
+    o.stun = Math.max(0, (o.stun || 0) - dt);
+    let aimX = player.x, aimZ = player.z, moving = d > (armed && !back ? (o.swat ? 13 : 10) : 1.5);             // armed officers stop short and fire
+    if (armed && !back && !c.wreck && d > 7 && Math.hypot(c.x - o.x, c.z - o.z) < 26) {       // armed and near their car: get behind it and shoot from cover
+      const cd = Math.hypot(c.x - player.x, c.z - player.z) || 1, px = c.x + ((c.x - player.x) / cd) * 2.6, pz = c.z + ((c.z - player.z) / cd) * 2.6;
+      const gap = Math.hypot(px - o.x, pz - o.z);
+      moving = gap > 1.0;
+      if (moving) o.h = Math.atan2(px - o.x, pz - o.z);
+    }
+    if (o.stun > 0) moving = false;
+    if (back && d < 2.8) {
+      if (c.police && !c.wreck) { scene.remove(o.fig); officers.splice(i, 1); c.out--; c.doorA = DOOR_OPEN; continue; }
+      moving = false;
+    }
+    if (moving) { const v = o.swat ? 7.2 : 6.4; o.x += Math.sin(o.h) * v * dt; o.z += Math.cos(o.h) * v * dt; resolve(o, 0.5); }
+    else if (!back && !armed && !player.roof && !(player.climb && player.y > 1.2)) held = true;
+    if (!moving && !back) o.h = Math.atan2(aimX - o.x, aimZ - o.z);          // square up to Santa when standing
+    if (armed && !back && !o.stun && d < 40 && (o.shootT -= dt) <= 0) {
+      o.shootT = o.swat ? rand(0.22, 0.4) : rand(0.9, 1.5);
+      enemyShot(o.x, 1.3, o.z, o.swat ? 7 : 9, o.swat ? 0.5 : 0.4);
+    }
+    o.fig.userData.gun = armed && !back ? 2 : 0;
+    o.fig.position.set(o.x, 0, o.z);
+    o.fig.rotation.set(0, o.h, 0);
+    pose(o.fig, moving ? 1 : 0, moving ? -0.5 : armed ? 0 : -1.4, moving ? 0.5 : armed ? 0 : -1.4);
+  }
+  // an unarmed officer has to keep hold of Santa for a moment; breaking away, or shooting him, stops the arrest
+  if (held && safeT <= 0 && !player.anim) { bustT += dt; if (bustT > ARREST_TIME) busted(); }
+  else bustT = Math.max(0, bustT - dt * 1.2);
+  sirenT -= dt;
+  if (sirenGain) sirenGain.gain.value += ((near ? 0.2 : 0) - sirenGain.gain.value) * Math.min(1, dt * 2.5);
+}
+
+// ---------- pedestrians ----------
+const peds = [];
+const PED_R = 20.4;       // they walk round the blocks on the pavement
+function spawnPeds() {
+  for (const p of peds) scene.remove(p.fig);
+  peds.length = 0;
+  for (let i = 0; i < 28; i++) {
+    const fig = makeFigure(pick([0x3b5f8a, 0x6a4a7a, 0x4a6a4a, 0x8a5a3a, 0x555c6a, 0xa04040, 0xc0a040]), false);
+    peds.push({ fig, bx: blockPos(Math.floor(rand(0, N))), bz: blockPos(Math.floor(rand(0, N))), s: rand(0, 4), dir: pick([-1, 1]), v: rand(1.6, 2.6), t: rand(0, 9), x: 0, z: 0, h: 0, dead: false });
+  }
+}
+const stains = [];
+function blood(x, z) {
+  const onRoad = [x, z].some((v) => { for (let k = 0; k <= N; k++) if (Math.abs(v - roadC(k)) < ROAD / 2 - 1.2) return true; return false; });
+  const m = mesh(scene, POOL, bloodMat, x + rand(-0.4, 0.4), onRoad ? 0.075 : 0.26, z + rand(-0.4, 0.4));
+  m.rotation.x = -Math.PI / 2; m.scale.setScalar(0.02);
+  stains.push({ m, t: 0, r: rand(0.16, 0.28) });
+  if (stains.length > 40) scene.remove(stains.shift().m);
+}
+const bloodMat = new THREE.MeshBasicMaterial({ color: 0x4a070c, transparent: true, opacity: 0.85, depthWrite: false });
+function killPerson(o, vx, vz, how) {
+  if (o.dead) return;
+  if (o.hp > 1) { o.hp--; o.stun = 0.45; o.fig.userData.cur = ''; act(o.fig, 'HitRecieve'); return; }          // armoured: takes more than one hit, but staggers
+  blood(o.x, o.z);
+  for (let i = 0; i < 5; i++) puff(o.x + rand(-0.3, 0.3), rand(0.9, 1.5), o.z + rand(-0.3, 0.3), 0.55, 0.02, 0.04, rand(0.5, 2.5), 0.3);
+  if (o.cop) { const c = o.car; game.crime += 2; c.out--; c.alive--; if (c.alive <= 0) { c.police = false; c.ai = null; } }      // his patrol car is left standing, free to take
+  o.dead = true;
+  if (how === 'shot') {                 // shot: collapses on the spot
+    o.fly = { t: -1 };
+    o.fig.userData.frozen = false; o.fig.userData.cur = ''; act(o.fig, 'Death');
+  } else {                              // hit by a car or a blast: goes rigid and is thrown
+    o.fig.userData.frozen = true;
+    o.fly = { vx: vx * 0.9 + rand(-2, 2), vz: vz * 0.9 + rand(-2, 2), vy: rand(7, 11), y: 0.3, t: 0 };
+  }
+  game.kills++; game.crime += 3;
+  alarm(o.x, o.z, 28);
+  if (game.mode === 'play') toast('ひき逃げ ×' + game.kills, 'bad');
+  sfx.body(); game.shake = Math.max(game.shake, 0.35); if (how !== 'shot' && player.car) santaSays('ranOver', 0.3);
+}
+function flyBody(o, dt) {       // thrown through the air, then left lying in the snow
+  const f = o.fly;
+  if (f.t < 0) return;
+  f.t += dt;
+  o.x += f.vx * dt; o.z += f.vz * dt; f.vy -= 26 * dt; f.y += f.vy * dt;
+  o.fig.rotation.x += dt * 11;
+  if (f.y <= 0.3 && f.vy < 0) {         // landed: lie as a body lies, not as a plank
+    f.y = 0; f.t = -1;
+    const u = o.fig.userData;
+    o.fig.rotation.set(0, o.fig.rotation.y, 0);
+    u.frozen = false; u.cur = ''; act(o.fig, 'Death'); u.mixer.update(4); u.frozen = true;
+    if (u.rig && !u.rig.death) { u.fall = 1; u.inner.rotation.x = -Math.PI / 2; u.inner.position.y = u.innerY + 0.22; }      // no falling clip: laid down directly
+    blood(o.x, o.z);
+  }
+  o.fig.position.set(o.x, f.y, o.z);
+}
+function updatePeds(dt, playing, speed) {
+  const car = playing && player.car && speed > 7 ? player.car : null;
+  for (const p of peds) {
+    if (p.dead) { flyBody(p, dt); continue; }
+    if (p.panic > 0) {
+      p.panic -= dt;
+      if (p.flip) {                // start of the panic: turn round if carrying on would lead towards the danger
+        p.flip = false;
+        const at = (sv) => { const k2 = Math.floor(sv), f2 = (sv - k2) * 2 - 1, u = [[f2, -1], [1, f2], [-f2, 1], [-1, -f2]][k2]; return Math.hypot(p.bx + u[0] * PED_R - p.src.x, p.bz + u[1] * PED_R - p.src.z); };
+        if (at((p.s + p.dir * 0.05 + 4) % 4) < at(p.s)) p.dir = -p.dir;
+      }
+    }
+    if (p.photo && !(p.panic > 0)) continue;          // posing with Santa: the scene moves her
+    const near = Math.hypot(p.x - player.x, p.z - player.z);
+    if (playing && p.panic > 0 && near < 16 && game.clock > (p.nextCry || 0)) { p.nextCry = game.clock + rand(2.2, 3.8); cry(p); }      // keeps screaming while he is close
+    if (playing && !(p.panic > 0) && near < 7 && !player.car && !player.roof && !player.climb) {
+      if (wantedLevel() > 0) { p.flip = true; p.src = { x: player.x, z: player.z }; p.panic = 6; cry(p); }      // they know the face from the news
+      else if (!game.home && game.clock > nextChat && game.clock > (p.said || 0)) chat(p);
+    }
+    const scared = p.panic > 0 || (player.car && speed > 8 && near < 16), m = scared ? 3 : 1;
+    p.t += dt * m;
+    p.s = (p.s + (p.dir * p.v * m * dt) / (2 * PED_R) + 4) % 4;
+    const k = Math.floor(p.s), f = (p.s - k) * 2 - 1;
+    const [ux, uz, hd] = [[f, -1, Math.PI / 2], [1, f, 0], [-f, 1, -Math.PI / 2], [-1, -f, Math.PI]][k];
+    p.x = p.bx + ux * PED_R; p.z = p.bz + uz * PED_R; p.h = hd + (p.dir < 0 ? Math.PI : 0);
+    const sw = Math.sin(p.t * 5) * 0.6;
+    pose(p.fig, sw, scared ? -2.8 : -sw, scared ? -2.8 : sw);
+    p.fig.position.set(p.x, 0.22, p.z);
+    p.fig.rotation.set(0, p.h, 0);
+    if (car && Math.hypot(p.x - car.x, p.z - car.z) < 2.5) killPerson(p, car.vx, car.vz);
+  }
+  if (car) for (const v of victims.concat(officers)) if (!v.dead && v.state !== 'down' && Math.hypot(v.x - car.x, v.z - car.z) < 2.5) killPerson(v, car.vx, car.vz);
+}
+
+// ---------- car damage: dents -> smoke -> fire -> explosion ----------
+const FX_N = 500, fxPos = new Float32Array(FX_N * 3).fill(-100), fxCol = new Float32Array(FX_N * 3), fxVel = new Float32Array(FX_N * 3), fxLife = new Float32Array(FX_N);
+let fxI = 0;
+const fxGeo = new THREE.BufferGeometry();
+fxGeo.setAttribute('position', new THREE.BufferAttribute(fxPos, 3));
+fxGeo.setAttribute('color', new THREE.BufferAttribute(fxCol, 3));
+const fx = new THREE.Points(fxGeo, new THREE.PointsMaterial({ size: 1.5, map: TEX.dot, vertexColors: true, transparent: true, opacity: 0.55, depthWrite: false }));
+fx.frustumCulled = false;
+scene.add(fx);
+function puff(x, y, z, r, g, b, up, life) {
+  const i = (fxI++ % FX_N) * 3;
+  fxPos[i] = x; fxPos[i + 1] = y; fxPos[i + 2] = z;
+  fxCol[i] = r; fxCol[i + 1] = g; fxCol[i + 2] = b;
+  fxVel[i] = rand(-0.6, 0.6); fxVel[i + 1] = up; fxVel[i + 2] = rand(-0.6, 0.6);
+  fxLife[i / 3] = life;
+}
+const MAX_DAMAGE = 14;       // a car takes roughly a dozen hard crashes before it catches fire
+function addDamage(c, n) {
+  if (c.wreck) return;
+  c.damage = (c.damage || 0) + n * (c.armor || 1);
+  if (c.damage >= MAX_DAMAGE && !(c.fuse > 0)) {
+    c.fuse = 4.5;
+    if (c === player.car) toast('車両炎上 — 降りろ', 'bad');
+  }
+}
+function blowUp(c) {
+  Object.assign(c, { wreck: true, fuse: 0, vx: 0, vz: 0 });
+  if (c.police) { c.police = false; c.ai = null; game.crime += 2; }
+  c.mesh.traverse((o) => { if (o.isMesh && o.material !== GLASS) { o.userData.mat ??= o.material; o.material = lam(0x151517); } });
+  explode(c.x, c.z);
+  wreckage(c.x, 1.2, c.z, 8); fires.push({ x: c.x, z: c.z, t: 0, life: 10 });
+  const d = Math.hypot(player.x - c.x, player.z - c.z);
+  if (game.mode === 'play' && (player.car === c || (!player.car && d < 6))) {      // Santa goes up with it
+    game.mode = 'dead';
+    player.car = null; player.anim = null;
+    santa.scale.setScalar(1);
+    game.blast = { t: 0, vx: rand(-6, 6), vz: rand(-6, 6), vy: 15, y: 1, done: false };
+    startSlow('wasted', 'WASTED');
+    clearTimeout(toastTimer); $('toast').className = '';
+    if (engGain) engGain.gain.value = 0;
+  }
+}
+function updateBlast(dt) {
+  const b = game.blast;
+  b.t += dt;
+  b.vy -= 24 * dt; b.y += b.vy * dt;
+  if (b.y > 0.3) { player.x += b.vx * dt; player.z += b.vz * dt; santa.rotation.x += dt * 12; }
+  else { b.y = 0.3; santa.rotation.set(Math.PI / 2, santa.rotation.y, 0); }
+  santa.position.set(player.x, b.y, player.z);
+  pose(santa, 0.5, -2.5, -2.5);
+  b.rt = (b.rt || 0) + (game.realDt ?? dt);
+  if (b.rt > 3.6 && !b.done) { b.done = true; finish('burned'); }
+}
+function updateDamage(dt) {
+  for (const c of cars) {
+    const d = c.damage || 0;
+    if (!d) continue;
+    const k = Math.min(d, MAX_DAMAGE);
+    c.body.scale.z = 1 - (k / MAX_DAMAGE) * 0.16; c.body.rotation.x = (k / MAX_DAMAGE) * 0.07;       // crumpled nose
+    if (d >= MAX_DAMAGE * 0.65 && !c.wreck) c.doorA = Math.max(c.doorA, 0.35);          // door hangs open
+    const p = carPoint(c, 0, 1.7), burning = c.fuse > 0;
+    c.emit = (c.emit || 0) + dt * (burning ? 45 : c.wreck ? 6 : d >= MAX_DAMAGE * 0.65 ? 18 : d >= MAX_DAMAGE * 0.35 ? 7 : 0);
+    while (c.emit >= 1) {
+      c.emit--;
+      if (burning && Math.random() < 0.6) puff(p.x + rand(-0.6, 0.6), 1.2, p.z + rand(-0.6, 0.6), 1, rand(0.35, 0.7), 0.1, rand(3, 6), 0.5);
+      else { const g = d >= MAX_DAMAGE * 0.65 ? rand(0.04, 0.1) : rand(0.22, 0.32); puff(p.x, 1.3, p.z, g, g, g, rand(2, 4), 1.4); }
+    }
+    if (burning) { c.fuse -= dt; if (c.fuse <= 0) blowUp(c); }
+  }
+  for (let i = 0; i < FX_N; i++) {
+    if (fxLife[i] <= 0) continue;
+    fxLife[i] -= dt;
+    const k = i * 3;
+    if (fxLife[i] <= 0) { fxPos[k + 1] = -100; continue; }
+    fxPos[k] += fxVel[k] * dt; fxPos[k + 1] += fxVel[k + 1] * dt; fxPos[k + 2] += fxVel[k + 2] * dt;
+  }
+  fxGeo.attributes.position.needsUpdate = true; fxGeo.attributes.color.needsUpdate = true;
+  const hp = $('carhp'), pc = player.car;
+  hp.style.display = pc ? 'block' : 'none';
+  if (pc) {
+    const d = Math.min(MAX_DAMAGE, pc.damage || 0);
+    $('carbar').style.width = (100 * (MAX_DAMAGE - d)) / MAX_DAMAGE + '%';
+    $('hplabel').textContent = pc.fuse > 0 ? '炎上 — 爆発まで ' + Math.ceil(pc.fuse) : '';
+    hp.classList.toggle('low', d >= MAX_DAMAGE * 0.65);
+  }
+}
+
+// ---------- weapons ----------
+// crates lie around the streets; drive or walk over one to pick it up, F to use it
+// rate: seconds between shots (held down), dmg: damage to a car per hit (MAX_DAMAGE sets it on fire),
+// pellets/spread: rounds per shot and their scatter in radians, w: how often the crate turns up
+const WEAPONS = {
+  pistol: { name: 'Glock 17', ammo: 24, rate: 0.26, dmg: 1.2, pellets: 1, spread: 0.015, range: 60, color: 0x9aa4b4, len: 0.42, hz: 260, w: 3 },
+  smg: { name: 'Uzi', ammo: 90, rate: 0.06, dmg: 0.7, pellets: 1, spread: 0.05, range: 55, color: 0x5ec8ff, len: 0.62, hz: 210, w: 2 },
+  shotgun: { name: 'Remington 870', ammo: 12, rate: 0.7, dmg: 1.4, pellets: 7, spread: 0.13, range: 34, color: 0xe07a3c, len: 0.95, hz: 90, w: 2 },
+  ak: { name: 'AK-47', ammo: 60, rate: 0.1, dmg: 1.2, pellets: 1, spread: 0.025, range: 80, color: 0xd8a040, len: 1.0, hz: 150, w: 2 },
+  minigun: { name: 'M134 Minigun', ammo: 250, rate: 0.03, dmg: 0.7, pellets: 1, spread: 0.06, range: 70, color: 0xb070ff, len: 1.15, hz: 180, w: 1 },
+  rpg: { name: 'RPG-7', ammo: 3, rate: 1.0, rocket: true, color: 0xff4a4a, len: 1.3, hz: 60, w: 1 },
+};
+const WEAPON_POOL = Object.keys(WEAPONS).flatMap((k) => Array(WEAPONS[k].w).fill(k));
+const PICKUP_N = 4;
+const pickups = [], tracers = [], rockets = [], bursts = [];
+const beamMats = {};
+function roadSpot() {
+  const c = roadC(Math.floor(rand(0, N + 1))), a = rand(-HALF + 12, HALF - 12), o = rand(-4, 4);
+  return Math.random() < 0.5 ? { x: a, z: c + o } : { x: c + o, z: a };
+}
+// a chunky model of each gun, lying along x, about a metre long
+// [file, length in metres, turn about y, turn about x] so that the barrel points along +x with the sights on top
+const GUN_FIT = { pistol: ['glock', 0.42, 0, 0], smg: ['uzi', 0.62, 0, 0], shotgun: ['shotgun', 1.15, 0, 0], ak: ['ak', 1.1, 0, 0], rpg: ['rpg', 1.3, 0, 0] };
+function gunBase(type) {              // the real model, centred on the origin
+  const [file, len, ry, rx] = GUN_FIT[type], m = cloneSkinned(MODELS['g:' + file]), a = new THREE.Group(), b = new THREE.Group(), g = new THREE.Group();
+  a.add(m); b.add(a); g.add(b);
+  let bb = new THREE.Box3().setFromObject(m);
+  const sz = bb.getSize(new THREE.Vector3());
+  if (sz.z >= sz.x && sz.z >= sz.y) a.rotation.y = -Math.PI / 2;            // lying along z -> along x
+  else if (sz.y >= sz.x && sz.y >= sz.z) a.rotation.z = -Math.PI / 2;       // standing up -> along x
+  b.rotation.set(rx, ry, 0);
+  g.updateMatrixWorld(true);
+  bb = new THREE.Box3().setFromObject(g);
+  b.scale.setScalar(len / (bb.max.x - bb.min.x));
+  g.updateMatrixWorld(true);
+  bb = new THREE.Box3().setFromObject(g);
+  bb.getCenter(sz); b.position.sub(sz);
+  return g;
+}
+function gunModel(type) {
+  if (GUN_FIT[type]) { const g = new THREE.Group(), m = gunBase(type); m.position.set(0.12, 0.05, 0); g.add(m); g.scale.setScalar(0.8); return g; }
+  const g = new THREE.Group(), metal = lam(0x4a4e5a), dark = lam(0x1c1d22), wood = lam(0x8a5526), olive = lam(0x58633c);
+  const b = (w, h, d, m, x, y, rz = 0) => { const o = box(g, w, h, d, m, x, y, 0); o.rotation.z = rz; return o; };
+  const tube = (r, len, m, x, y, z = 0) => { const o = mesh(g, CYL, m, x, y, z); o.rotation.z = Math.PI / 2; o.scale.set(r, len, r); return o; };
+  if (type === 'pistol') { b(0.5, 0.13, 0.09, metal, 0.05, 0.1); b(0.14, 0.3, 0.08, dark, -0.12, -0.08, 0.25); b(0.12, 0.05, 0.07, dark, 0.02, 0.02); }
+  else if (type === 'smg') { b(0.55, 0.17, 0.1, metal, 0, 0.08); b(0.24, 0.07, 0.07, dark, 0.38, 0.08); b(0.1, 0.44, 0.08, dark, -0.02, -0.2); b(0.3, 0.05, 0.05, dark, -0.42, 0.13); b(0.05, 0.2, 0.05, dark, -0.56, 0.05); }
+  else if (type === 'shotgun') { b(0.95, 0.07, 0.07, metal, 0.3, 0.1); b(0.6, 0.06, 0.06, dark, 0.36, 0.02); b(0.3, 0.1, 0.09, wood, 0.25, 0.02); b(0.36, 0.15, 0.09, metal, -0.2, 0.07); b(0.46, 0.14, 0.08, wood, -0.56, 0, 0.22); }
+  else if (type === 'ak') {
+    b(0.5, 0.13, 0.09, metal, 0, 0.08); b(0.34, 0.1, 0.09, wood, 0.38, 0.07); b(0.42, 0.04, 0.04, dark, 0.72, 0.09); b(0.06, 0.12, 0.04, dark, 0.86, 0.13);
+    b(0.44, 0.12, 0.08, wood, -0.44, 0.03, 0.18); b(0.1, 0.22, 0.07, dark, 0.08, -0.1, -0.25); b(0.1, 0.18, 0.07, dark, 0.16, -0.25, -0.6); b(0.08, 0.2, 0.07, wood, -0.16, -0.08, 0.3);
+  } else if (type === 'minigun') {
+    for (let i = 0; i < 6; i++) tube(0.028, 0.95, metal, 0.42, 0.06 + Math.cos(i * 1.047) * 0.075, Math.sin(i * 1.047) * 0.075);
+    tube(0.11, 0.06, dark, 0.8, 0.06); tube(0.11, 0.06, dark, 0.3, 0.06); b(0.5, 0.3, 0.26, dark, -0.25, 0.06); b(0.08, 0.26, 0.08, dark, -0.3, -0.2); b(0.3, 0.06, 0.06, dark, -0.1, 0.27);
+  } else {
+    tube(0.055, 1.15, olive, 0, 0.08); tube(0.09, 0.22, wood, -0.2, 0.08);
+    const head = mesh(g, CONE, olive, 0.78, 0.08, 0); head.rotation.z = -Math.PI / 2; head.scale.set(0.13, 0.42, 0.13);
+    const flare = mesh(g, CONE, olive, -0.66, 0.08, 0); flare.rotation.z = -Math.PI / 2; flare.scale.set(0.12, 0.2, 0.12);
+    b(0.07, 0.22, 0.07, dark, 0.1, -0.1); b(0.07, 0.18, 0.07, dark, -0.12, -0.08);
+  }
+  return g;
+}
+function makePickup() {
+  const type = pick(WEAPON_POOL), w = WEAPONS[type], g = new THREE.Group(), p = roadSpot();
+  const crate = gunModel(type);          // the gun itself floats and turns above the road
+  crate.scale.setScalar(2.3);
+  g.add(crate);
+  beamMats[type] ??= new THREE.MeshBasicMaterial({ color: w.color, transparent: true, opacity: 0.3, depthWrite: false, blending: THREE.AdditiveBlending });
+  const disc = mesh(g, POOL, beamMats[type], 0, 0.08, 0);                // a pool of light on the road; only the house to deliver to gets a beam
+  disc.rotation.x = -Math.PI / 2; disc.scale.setScalar(0.4);
+  g.position.set(p.x, 0, p.z);
+  scene.add(g);
+  pickups.push({ g, crate, type, x: p.x, z: p.z, t: rand(0, 6) });
+}
+function disable(c, time, ix, iz) {
+  c.disabled = Math.max(c.disabled || 0, time);
+  c.vx += ix; c.vz += iz;
+  c.spin = pick([-1, 1]) * rand(5, 9);
+  c.node = null; c.ai = null;
+  game.crime += 1;
+}
+function explode(x, z) {
+  let n = 0;
+  for (const c of police) {
+    const dx = c.x - x, dz = c.z - z, d = Math.hypot(dx, dz);
+    if (!c.police || d > 10) continue;
+    disable(c, 8, (dx / (d || 1)) * 22, (dz / (d || 1)) * 22);
+    n++;
+  }
+  if (n) toast('パトカー爆破 ×' + n, 'good');
+  for (const c of cars) if (!c.wreck && Math.hypot(c.x - x, c.z - z) < 8) addDamage(c, 7);
+  for (const o of peds.concat(victims, officers)) if (!o.dead && Math.hypot(o.x - x, o.z - z) < 8) killPerson(o, (o.x - x) * 1.5, (o.z - z) * 1.5);
+  if (!player.car) { const pd = Math.hypot(player.x - x, player.z - z); if (pd < 8) hurt(25 + 70 * (1 - pd / 8)); }
+  alarm(x, z, 45);
+  // firework burst
+  const N2 = 90, pos = new Float32Array(N2 * 3), vel = [], col = new Float32Array(N2 * 3), c3 = new THREE.Color();
+  for (let i = 0; i < N2; i++) {
+    pos[i * 3] = x; pos[i * 3 + 1] = 1.5; pos[i * 3 + 2] = z;
+    const a = rand(0, 6.28), e = rand(0.1, 1.5), v = rand(8, 20);
+    vel.push(Math.cos(a) * Math.cos(e) * v, Math.sin(e) * v, Math.sin(a) * Math.cos(e) * v);
+    c3.set(pick([0xffb040, 0xff7020, 0xffe080, 0xff4010])); col[i * 3] = c3.r; col[i * 3 + 1] = c3.g; col[i * 3 + 2] = c3.b;
+  }
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+  geo.setAttribute('color', new THREE.BufferAttribute(col, 3));
+  const pts = new THREE.Points(geo, new THREE.PointsMaterial({ size: 1.3, map: TEX.dot, vertexColors: true, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending }));
+  pts.frustumCulled = false;
+  scene.add(pts);
+  bursts.push({ pts, vel, t: 0 });
+  if (Math.hypot(x - player.x, z - player.z) < 40) game.shake = 0.5;
+  play(pick(['boom1', 'boom2']), 0.2 + 0.9 * farVol(x, z, 100), rand(0.8, 1));
+}
+// one pull of the trigger: aims slightly towards the nearest target ahead, then marches each round down the street
+// Everything that can be shot at. Hostile things are locked on to automatically; bystanders only when pointed at.
+const _proj = new THREE.Vector3();
+function lockTarget() {
+  const w = player.weapon;
+  if (!w || game.mode !== 'play') return null;
+  const range = WEAPONS[w.type].range || 85, list = [];
+  const add = (ref, x, y, z, kind) => { const d = Math.hypot(x - player.x, z - player.z); if (d < range && d > 1.2) list.push({ ref, x, y, z, kind, d }); };
+  for (const o of officers) if (!o.dead) add(o, o.x, 1.2, o.z, 'cop');
+  for (const c of police) if (c.police && !c.wreck && c !== player.car) add(c, c.x, 1.1, c.z, 'car');
+  if (heli && !heli.dead) add(heli, heli.x, heli.y, heli.z, 'heli');
+  for (const o of peds.concat(victims)) if (!o.dead) add(o, o.x, 1.2, o.z, 'ped');
+  // 1. whatever is under the pointer, if the pointer has been used in the last few seconds
+  if (mouse.used && performance.now() - mouse.at < 4000) {
+    let best = null, bd = 0.2;
+    for (const t of list) {
+      _proj.set(t.x, t.y, t.z).project(camera);
+      if (_proj.z > 1) continue;
+      const sd = Math.hypot(_proj.x - mouse.ndc.x, (_proj.y - mouse.ndc.y) * (innerHeight / innerWidth));
+      if (sd < bd) { bd = sd; best = t; }
+    }
+    if (best) return best;
+  }
+  // 2. otherwise the most pressing threat: officers on foot first, then the helicopter, then patrol cars, nearest first
+  let best = null, bs = Infinity;
+  for (const t of list) {
+    if (t.kind === 'ped') continue;
+    const sc = t.d * (t.kind === 'cop' ? 0.55 : t.kind === 'heli' ? 0.8 : 1);
+    if (sc < bs) { bs = sc; best = t; }
+  }
+  if (best) return best;
+  // 3. no police about: a bystander only if Santa is facing them and they are close
+  for (const t of list) {
+    let a = Math.atan2(t.x - player.x, t.z - player.z) - player.h;
+    a = Math.abs(Math.atan2(Math.sin(a), Math.cos(a)));
+    if (a < 0.3 && t.d < 28 && t.d < bs) { bs = t.d; best = t; }
+  }
+  return best;
+}
+function shoot() {
+  alarm(player.x, player.z, 30);
+  const w = player.weapon, W = WEAPONS[w.type], reach = player.car ? 2.6 : 1.0;
+  // aim: the locked target; with nothing locked, the pointer if its button is doing the firing, else straight ahead
+  const lock = game.lock, base = lock ? Math.atan2(lock.x - player.x, lock.z - player.z) : mouse.down ? aimAngle() : player.h;
+  const ox = player.x + Math.sin(base) * reach, oz = player.z + Math.cos(base) * reach, aim = lock ? Math.atan2(lock.x - ox, lock.z - oz) : base;
+  const people = peds.concat(victims, officers).filter((o) => !o.dead);
+  game.aimH = aim;
+  if (lock && lock.kind === 'heli' && !W.rocket) {          // shooting up at the helicopter: rounds go to it directly
+    for (let n = 0; n < W.pellets; n++) {
+      const hitIt = Math.random() < 0.75;
+      const to = new THREE.Vector3(heli.x + (hitIt ? rand(-0.8, 0.8) : rand(-5, 5)), heli.y + (hitIt ? 0 : rand(-3, 3)), heli.z + (hitIt ? rand(-0.8, 0.8) : rand(-5, 5)));
+      const m = box(scene, 0.07, 0.07, Math.hypot(to.x - ox, to.y - 1.35, to.z - oz), glow(0xffe08a), (ox + to.x) / 2, (1.35 + to.y) / 2, (oz + to.z) / 2);
+      m.lookAt(to);
+      tracers.push({ m, t: 0 });
+      if (hitIt) { heli.hp -= W.dmg; puff(to.x, to.y, to.z, 1, 0.8, 0.3, rand(1, 4), 0.2); }
+    }
+    puff(ox, 1.4, oz, 1, 0.75, 0.2, 0.5, 0.06);
+    { const [snd, vol, rate] = GUN_SOUND[w.type]; play(snd, vol, rate * rand(0.96, 1.04)); }
+    game.shake = Math.max(game.shake, W.pellets > 1 ? 0.25 : 0.07);
+  } else
+  if (W.rocket) {
+    const m = new THREE.Group();
+    box(m, 0.26, 0.26, 1.3, lam(0x4a5a3a), 0, 0, 0);
+    mesh(m, CONE, lam(0x2a2f2a), 0, 0, 0.85).scale.set(0.2, 0.5, 0.2);
+    m.children[1].rotation.x = Math.PI / 2;
+    mesh(m, BALL, glow(0xffb040), 0, 0, -0.85).scale.setScalar(0.3);
+    scene.add(m);
+    rockets.push({ m, x: ox, z: oz, h: aim, t: 0, at: lock && lock.kind === 'heli' ? heli : null });
+    play('rocket', 0.8, 1);
+    game.shake = Math.max(game.shake, 0.3);
+  } else {
+    for (let n = 0; n < W.pellets; n++) {
+      const ang = aim + rand(-W.spread, W.spread), dx = Math.sin(ang), dz = Math.cos(ang);
+      let len = W.range;
+      for (let d = 2; d < W.range; d += 1.5) {
+        const x = ox + dx * d, z = oz + dz * d;
+        const car = cars.find((c) => c !== player.car && !c.wreck && Math.hypot(c.x - x, c.z - z) < 2.0);
+        const man = car ? null : people.find((o) => !o.dead && Math.hypot(o.x - x, o.z - z) < 0.9);
+        const wall = !car && !man && colliders.some((b) => x > b.x0 && x < b.x1 && z > b.z0 && z < b.z1);
+        if (!car && !man && !wall) continue;
+        if (car) { addDamage(car, W.dmg); if (car.police) game.crime += W.dmg / 5; }
+        if (man) killPerson(man, dx * 6, dz * 6, 'shot');
+        for (let i = 0; i < 2; i++) puff(x, 1.2, z, 1, 0.8, 0.3, rand(1, 4), 0.18);    // sparks where it lands
+        len = d;
+        break;
+      }
+      const m = box(scene, 0.07, 0.07, len, glow(0xffe08a), ox + dx * len / 2, 1.35, oz + dz * len / 2);
+      m.rotation.y = ang;
+      tracers.push({ m, t: 0 });
+    }
+    puff(ox, 1.4, oz, 1, 0.75, 0.2, 0.5, 0.06);                                        // muzzle flash
+    { const [snd, vol, rate] = GUN_SOUND[w.type]; play(snd, vol, rate * rand(0.96, 1.04)); }
+    game.shake = Math.max(game.shake, W.pellets > 1 ? 0.25 : 0.07);
+  }
+  if (--w.ammo <= 0) {                     // empty: drop it and take the next gun, if there is one
+    player.arsenal.splice(player.arsenal.indexOf(w), 1);
+    player.weapon = player.arsenal[0] || null;
+    toast(player.weapon ? '弾切れ — ' + WEAPONS[player.weapon.type].name : '弾切れ', 'bad');
+  }
+}
+const rifle = new THREE.Group();     // held in Santa's right hand; the barrel runs along the arm
+box(rifle, 0.1, 1.15, 0.13, lam(0x1c1c20), 0, -1.0, 0);
+box(rifle, 0.11, 0.42, 0.16, lam(0x7a4a24), 0, -0.32, 0.02);
+box(rifle, 0.08, 0.14, 0.36, lam(0x1c1c20), 0, -0.95, -0.22);
+box(rifle, 0.11, 0.3, 0.15, lam(0x7a4a24), 0, -1.15, 0);
+rifle.visible = false;
+santa.userData.hand.add(rifle);
+const held = {};                       // the real model of each weapon, in the hand with the barrel down the arm
+for (const type of Object.keys(GUN_FIT)) {
+  for (const o of [...rifle.children]) if (o.isMesh) o.visible = false;
+  const m = gunBase(type), tilt = new THREE.Group(), h = new THREE.Group();
+  m.rotation.z = -Math.PI / 2; tilt.add(m); tilt.rotation.y = -Math.PI / 2; h.add(tilt);
+  h.position.y = -(0.25 + GUN_FIT[type][1] * 0.55);
+  h.scale.setScalar(1.25);
+  h.visible = false;
+  rifle.add(h); held[type] = h;
+}
+// first-aid kits: only two in town at a time, and a new one turns up elsewhere a while after one is used
+const medkits = [], MEDKIT_N = 2;
+const medGlow = new THREE.MeshBasicMaterial({ color: 0x5cff8a, transparent: true, opacity: 0.3, depthWrite: false, blending: THREE.AdditiveBlending });
+function makeMedkit(delay = 0) {
+  const g = new THREE.Group(), kit = new THREE.Group(), p = roadSpot(), white = lam(0xf4f1ea), red = lam(0xd7263d);
+  box(kit, 1.0, 0.7, 0.45, white, 0, 0, 0); box(kit, 0.3, 0.1, 0.12, lam(0x8a8f9a), 0, 0.4, 0);          // a white case with a handle
+  for (const zs of [-1, 1]) { box(kit, 0.46, 0.14, 0.03, red, 0, 0, zs * 0.235); box(kit, 0.14, 0.46, 0.03, red, 0, 0, zs * 0.235); }      // red cross on both faces
+  kit.scale.setScalar(1.5);
+  g.add(kit);
+  const disc = mesh(g, POOL, medGlow, 0, 0.08, 0);
+  disc.rotation.x = -Math.PI / 2; disc.scale.setScalar(0.4);
+  g.position.set(p.x, 0, p.z);
+  g.visible = delay <= 0;
+  scene.add(g);
+  medkits.push({ g, kit, x: p.x, z: p.z, t: rand(0, 6), wait: delay });
+}
+function updateMedkits(dt, playing) {
+  for (let i = medkits.length - 1; i >= 0; i--) {
+    const k = medkits[i];
+    if (k.wait > 0) { if ((k.wait -= dt) <= 0) k.g.visible = true; continue; }
+    k.t += dt;
+    k.kit.position.y = 1.4 + Math.sin(k.t * 2.5) * 0.2;
+    k.kit.rotation.y = k.t * 1.5;
+    if (!playing || player.anim || game.hp >= 100 || Math.hypot(k.x - player.x, k.z - player.z) > 3.2) continue;      // left where it is while Santa is unhurt
+    game.hp = 100; game.hurtA = 0;
+    ringFx(player.x, player.y + 0.15, player.z, 0x5cff8a, 5); ringFx(player.x, player.y + 0.15, player.z, 0xffffff, 3);
+    for (let n = 0; n < 14; n++) puff(player.x + rand(-0.8, 0.8), player.y + rand(0.4, 1.8), player.z + rand(-0.8, 0.8), 0.4, 1, 0.55, rand(2, 6), 0.45);
+    play('medkit', 0.9); pop('hp');
+    scene.remove(k.g); medkits.splice(i, 1);
+    makeMedkit(30);
+  }
+}
+function clearWeapons() {
+  for (const k of medkits) scene.remove(k.g);
+  medkits.length = 0;
+  for (let i = 0; i < MEDKIT_N; i++) makeMedkit();
+  for (const o of [...pickups.map((p) => p.g), ...tracers.map((p) => p.m), ...rockets.map((p) => p.m), ...bursts.map((p) => p.pts)]) scene.remove(o);
+  pickups.length = tracers.length = rockets.length = bursts.length = 0;
+  player.weapon = null; player.arsenal = [];
+  for (let i = 0; i < PICKUP_N; i++) makePickup();
+}
+function updateWeapons(dt, playing) {
+  updateMedkits(dt, playing);
+  for (let i = pickups.length - 1; i >= 0; i--) {
+    const p = pickups[i];
+    p.t += dt;
+    p.crate.position.y = 1.5 + Math.sin(p.t * 2.5) * 0.2;
+    p.crate.rotation.y = p.t * 1.5;
+    if (playing && !player.anim && Math.hypot(p.x - player.x, p.z - player.z) < 3.2) {
+      const w = WEAPONS[p.type];
+      let have = player.arsenal.find((a) => a.type === p.type);            // every gun picked up is kept; the same gun tops up its ammunition
+      if (have) have.ammo += w.ammo; else { have = { type: p.type, ammo: w.ammo, cd: 0 }; player.arsenal.push(have); }
+      player.weapon = have;
+      ringFx(player.x, player.y + 0.15, player.z, w.color, 5); ringFx(player.x, player.y + 0.15, player.z, 0xffffff, 3);       // a flash round Santa and a click as he takes it
+      for (let k = 0; k < 14; k++) puff(player.x + rand(-0.8, 0.8), player.y + rand(0.4, 1.8), player.z + rand(-0.8, 0.8), 1, 0.85, 0.4, rand(2, 6), 0.45);
+      play('pickup', 0.9); pop('weapon'); santaSays('gun', 0.35);
+      toast(w.name, 'good');
+      note(660, 0, 0.1, 'square', 0.07); note(990, 0.09, 0.16, 'square', 0.07);
+      scene.remove(p.g); pickups.splice(i, 1);
+      makePickup();
+    }
+  }
+  // hold F: automatic fire, ten rounds a second
+  const w0 = player.weapon;
+  if (w0 && playing && !player.anim && keys.fire) {
+    w0.cd -= dt;
+    while (w0.cd <= 0 && player.weapon) { shoot(); w0.cd += WEAPONS[w0.type].rate; }
+  } else if (w0) w0.cd = Math.min(w0.cd, 0);
+  for (let i = rockets.length - 1; i >= 0; i--) {
+    const r = rockets[i];
+    r.t += dt;
+    const up = r.at && !r.at.dead ? r.at : null;                // fired at the helicopter: climbs towards it
+    if (up) r.h = Math.atan2(up.x - r.x, up.z - r.z);
+    r.x += Math.sin(r.h) * 52 * dt; r.z += Math.cos(r.h) * 52 * dt;
+    r.y = up ? Math.min(up.y, (r.y || 1.4) + 30 * dt) : 1.4;
+    r.m.position.set(r.x, r.y, r.z);
+    if (up && Math.hypot(up.x - r.x, up.z - r.z) < 5) { up.hp -= 40; explode(r.x, r.z); scene.remove(r.m); rockets.splice(i, 1); continue; }
+    r.m.rotation.y = r.h;
+    puff(r.x, 1.4, r.z, 0.35, 0.35, 0.35, 0.5, 0.5);                       // smoke trail
+    const car = cars.find((c) => c !== player.car && !c.wreck && Math.hypot(c.x - r.x, c.z - r.z) < 2.3);
+    const man = peds.concat(victims, officers).some((o) => !o.dead && Math.hypot(o.x - r.x, o.z - r.z) < 1.2);
+    const wall = colliders.some((b) => r.x > b.x0 && r.x < b.x1 && r.z > b.z0 && r.z < b.z1);
+    if (!car && !man && !wall && r.t < 2) continue;
+    if (car) addDamage(car, 10);
+    if (heli && !heli.dead && Math.hypot(heli.x - r.x, heli.z - r.z) < 9) heli.hp -= 30;
+    explode(r.x, r.z);
+    scene.remove(r.m); rockets.splice(i, 1);
+  }
+  for (let i = tracers.length - 1; i >= 0; i--) {
+    const t = tracers[i];
+    if ((t.t += dt) > 0.05) { scene.remove(t.m); tracers.splice(i, 1); }
+  }
+  // Santa carries the rifle on foot and levels it while firing
+  rifle.visible = !!player.weapon && !player.car && game.mode === 'play';
+  canvas.style.cursor = player.weapon && game.mode === 'play' ? 'crosshair' : '';
+  game.lock = player.anim || player.climb ? null : lockTarget();
+  const mark = $('lock');
+  if (game.lock) {
+    _proj.set(game.lock.x, game.lock.y, game.lock.z).project(camera);
+    mark.style.display = _proj.z < 1 ? 'block' : 'none';
+    mark.style.left = ((_proj.x + 1) / 2) * innerWidth + 'px'; mark.style.top = ((1 - _proj.y) / 2) * innerHeight + 'px';
+    const size = clamp(900 / game.lock.d, 26, 90) * (game.lock.kind === 'car' ? 1.5 : game.lock.kind === 'heli' ? 1.8 : 1);
+    mark.style.width = mark.style.height = size + 'px';
+    mark.classList.toggle('soft', game.lock.kind === 'ped');
+  } else mark.style.display = 'none';
+  if (rifle.visible && keys.fire && !player.anim && !player.climb) santa.rotation.y = game.lock ? Math.atan2(game.lock.x - player.x, game.lock.z - player.z) : mouse.down ? aimAngle() : player.h;      // turn to face what he is shooting at
+  if (player.weapon) { const t0 = player.weapon.type; for (const t in held) held[t].visible = t === t0; for (const o of rifle.children) if (o.isMesh) o.visible = !held[t0]; rifle.scale.set(1, held[t0] ? 1 : WEAPONS[t0].len, 1); }
+  santa.userData.gun = rifle.visible ? (keys.fire ? 2 : 1) : 0;
+  const cops = police.filter((c) => c.police);
+  for (const c of cops) {               // stopped patrol cars spin on the spot, lights off
+    if (!(c.disabled > 0)) continue;
+    c.disabled -= dt;
+    c.h += c.spin * dt; c.spin *= Math.exp(-2 * dt);
+    c.bar[0].visible = c.bar[1].visible = false;
+  }
+  for (let i = bursts.length - 1; i >= 0; i--) {
+    const b = bursts[i], a = b.pts.geometry.attributes.position;
+    b.t += dt;
+    for (let k = 0; k < b.vel.length; k += 3) {
+      b.vel[k + 1] -= 14 * dt;
+      a.array[k] += b.vel[k] * dt; a.array[k + 1] += b.vel[k + 1] * dt; a.array[k + 2] += b.vel[k + 2] * dt;
+    }
+    a.needsUpdate = true;
+    b.pts.material.opacity = Math.max(0, 1 - b.t / 1.1);
+    if (b.t > 1.1) { scene.remove(b.pts); bursts.splice(i, 1); }
+  }
+  const w = player.weapon, el = $('weapon');
+  el.style.display = w ? 'flex' : 'none';
+  if (w && el.dataset.type !== w.type) { el.dataset.type = w.type; try { $('wicon').src = gunIcon(w.type); } catch (e) { console.warn('no gun picture:', e); } }
+  if (w) { $('wname').textContent = WEAPONS[w.type].name + (player.arsenal.length > 1 ? '  ' + (player.arsenal.indexOf(w) + 1) + '/' + player.arsenal.length : ''); $('wammo').textContent = w.ammo; }
+}
+
+// Santa on the roof of a lived-in house: the people inside hear him, talk about it, and eventually someone comes out to look.
+function updateHome(dt) {
+  const on = game.mode === 'play' && player.roof && player.roof.home && !player.roof.alerted ? player.roof : null;
+  let st = game.home;
+  if (on && (!st || st.house !== on) && !(on.quiet > game.clock)) {
+    const heard = Math.random() < 0.65;                 // they do not always notice the landing
+    st = game.home = { house: on, t: 0, next: heard ? rand(0.4, 1.1) : rand(4, 8), said: 0, pool: TALK.more.slice().sort(() => Math.random() - 0.5), out: null, leave: rand(13, 18) };
+  }
+  if (!st) return;
+  const h = st.house;
+  if (st.out) {                                         // somebody has come out to look
+    const r = st.out, fx = 0, fz = h.front;
+    r.t += dt;
+    if (r.phase === 'wait') { if (r.t > 2.6) { r.phase = 'out'; r.fig.visible = true; play('door_open', 0.7); } return; }      // still finding his torch
+    if (r.phase === 'out') {                            // walks a few metres into the garden
+      r.z += fz * 3.2 * dt;
+      pose(r.fig, 1, -0.5, 0.5);
+      r.fig.rotation.set(0, fz > 0 ? 0 : Math.PI, 0);
+      if (Math.abs(r.z - h.door.z) > 7) { r.phase = 'look'; r.t = 0; }
+    } else if (r.phase === 'look') {                    // turns round and looks up at the roof
+      r.fig.rotation.set(0, Math.atan2(h.x - r.x, h.z - r.z), 0);
+      pose(r.fig, 0, 0, 0);
+      if (r.t > 1.1 && !r.seen) {
+        r.seen = true;
+        if (player.roof === h || (player.climb && player.climb.house === h)) {
+          r.wait = speak(TALK.found[0], false) + 0.3; r.caught = true;
+          const lvl = wantedLevel();
+          if (lvl < 2) { game.crime = STAR_AT[lvl]; Object.assign(game.seen, { x: player.x, z: player.z }); }      // reported: one more star, but never past two
+          h.alerted = true;
+        } else r.wait = speak(TALK.nothing[0], false) + 0.4;
+      }
+      if (r.seen && r.t > 1.1 + r.wait) { if (r.caught) speak(TALK.found[1], false); r.phase = 'back'; r.fig.userData.runner = r.caught; }
+    } else {                                            // back indoors, running if he saw someone
+      r.z -= fz * (r.caught ? 7 : 3.2) * dt;
+      pose(r.fig, 1, -0.5, 0.5);
+      r.fig.rotation.set(0, fz > 0 ? Math.PI : 0, 0);
+      if ((r.z - h.door.z) * fz < 0.2) { scene.remove(r.fig); h.quiet = game.clock + 25; game.home = null; play('door_close', 0.6); return; }
+    }
+    r.fig.position.set(r.x, 0.2, r.z);
+    return;
+  }
+  if (!on) { game.home = null; return; }                 // Santa left before anyone came out
+  st.t += dt;
+  if (st.t < st.next) return;
+  if (st.t > st.leave && st.said >= 2) {                  // enough talk: someone goes to check
+    const d1 = speak(pick(TALK.go), true);
+    if (Math.random() < 0.6) setTimeout(() => { if (game.home === st) speak(TALK.stay[0], true); }, d1 * 1000 + 300);
+    const fig = makeFigure(0, false);
+    st.out = { fig, x: h.door.x, z: h.door.z, t: 0, phase: 'wait', seen: false, wait: 0 };
+    fig.visible = false;
+    st.next = Infinity;
+    return;
+  }
+  const fresh = (st.said === 0 ? TALK.first : st.pool).filter((l) => !usedLines.has(l[0]));
+  if (!fresh.length) { st.said++; st.next = st.t + rand(2, 3.5); return; }      // nothing new left to say: they listen in silence, and may still come out
+  if (voiceBusy()) { st.next = st.t + 0.8; return; }
+  st.next = st.t + speak(st.said === 0 ? pick(fresh) : fresh[0], true) + rand(1.0, 3.2) / CHATTY;     // they keep talking for as long as he is up there
+  st.said++;
+}
+
+// ---------- dawn: the night runs out and the sun comes up over the town ----------
+const dawnSky = new THREE.Mesh(new THREE.SphereGeometry(560, 24, 16), new THREE.MeshBasicMaterial({ side: THREE.BackSide, transparent: true, opacity: 0, fog: false, depthWrite: false,
+  map: canvasTex(256, (g, n) => {
+    const gr = g.createLinearGradient(0, 0, 0, n);
+    for (const [at, c] of [[0, '#22306a'], [0.3, '#5a5f9e'], [0.42, '#c9809a'], [0.48, '#ff9d6e'], [0.505, '#ffd08a'], [0.53, '#f39a6c'], [0.62, '#8a5f78'], [1, '#4a3a58']]) gr.addColorStop(at, c);
+    g.fillStyle = gr; g.fillRect(0, 0, n, n);
+  }, 0) }));
+dawnSky.renderOrder = -10; dawnSky.visible = false; dawnSky.frustumCulled = false;
+scene.add(dawnSky);
+const sunDisc = mesh(scene, BALL, new THREE.MeshBasicMaterial({ color: 0xffe2a8, fog: false }), 0, -100, 0);
+sunDisc.material.color.multiplyScalar(1.7); sunDisc.scale.setScalar(26); sunDisc.visible = false;
+const sunGlow = new THREE.Sprite(new THREE.SpriteMaterial({ map: TEX.dot, color: 0xff9a4a, transparent: true, opacity: 0, depthWrite: false, fog: false, blending: THREE.AdditiveBlending }));
+sunGlow.scale.setScalar(330); sunGlow.visible = false;
+scene.add(sunGlow);
+const NIGHT = { hemi: hemi.color.clone(), hemiI: hemi.intensity, moon: moonLight.color.clone(), moonI: moonLight.intensity, fog: scene.fog.color.clone(), exp: renderer.toneMappingExposure };
+const DAY = { hemi: new THREE.Color(0xffd2b4), hemiI: 2.2, moon: new THREE.Color(0xffb070), moonI: 2.8, fog: new THREE.Color(0xd08e7c), exp: 1.4 };
+function startDawn() {
+  game.mode = 'dawn';
+  game.dawn = { t: 0, shown: false, pos: camera.position.clone(), at: new THREE.Vector3(player.x, player.y + 1.5, player.z) };
+  if (engGain) engGain.gain.value = 0;
+  $('alarm').classList.remove('on');
+  startSlow('dawn', 'DAWN');
+  dawnSky.visible = sunDisc.visible = sunGlow.visible = true;
+}
+function endDawn() {                  // back to night for the next run
+  game.dawn = null;
+  dawnSky.visible = sunDisc.visible = sunGlow.visible = false;
+  dawnSky.material.opacity = 0;
+  hemi.color.copy(NIGHT.hemi); hemi.intensity = NIGHT.hemiI; moonLight.color.copy(NIGHT.moon); moonLight.intensity = NIGHT.moonI;
+  scene.fog.color.copy(NIGHT.fog); renderer.toneMappingExposure = NIGHT.exp;
+  if (scene.userData.stars) scene.userData.stars.material.opacity = 1;
+}
+function updateDawn(dt) {             // called after the ordinary camera: lifts it over the roofs to watch the sun rise in the east
+  const d = game.dawn;
+  d.t += dt;
+  const k = smooth(clamp(d.t / 7, 0, 1));
+  dawnSky.material.opacity = k;
+  hemi.color.lerpColors(NIGHT.hemi, DAY.hemi, k); hemi.intensity = NIGHT.hemiI + (DAY.hemiI - NIGHT.hemiI) * k;
+  moonLight.color.lerpColors(NIGHT.moon, DAY.moon, k); moonLight.intensity = NIGHT.moonI + (DAY.moonI - NIGHT.moonI) * k;
+  scene.fog.color.lerpColors(NIGHT.fog, DAY.fog, k);
+  renderer.toneMappingExposure = NIGHT.exp + (DAY.exp - NIGHT.exp) * k;
+  if (scene.userData.stars) scene.userData.stars.material.opacity = 1 - k;
+  const e = 1 - Math.exp(-1.3 * dt);
+  d.pos.lerp(_dv.set(player.x - 20, 12.5, player.z + 6), e);
+  d.at.lerp(_dv.set(player.x + 70, 11, player.z - 6), e);
+  camera.position.copy(d.pos); camera.lookAt(d.at);
+  dawnSky.position.copy(camera.position);
+  const rise = smooth(clamp(d.t / 11, 0, 1));
+  sunDisc.position.set(player.x + 470, -34 + rise * 62, player.z - 30);
+  sunGlow.position.copy(sunDisc.position); sunGlow.material.opacity = 0.75 * k;
+  moonLight.position.set(game.camX + 120, 14 + rise * 30, game.camZ - 12);      // long shadows thrown from the east
+  if (d.t > 3.6 && !d.shown) { d.shown = true; finish(); play('rooster', 0.9); }      // the cock crows as the word appears
+}
+const _dv = new THREE.Vector3();
+function finish(arrested) {
+  game.mode = 'over';
+  showAlbum();
+  if (arrested) setTimeout(() => { if (game.mode === 'over') music(true, true, 'sad'); }, 500);      // killed or arrested: something sad and fragile. At dawn the cock crows and nothing else
+  clearTimeout(startSlow.timer);
+  $('over').classList.toggle('dawn', !arrested);
+  if (engGain) engGain.gain.value = 0;
+  const s = game.score;
+  $('big').textContent = s;
+  $('overTitle').textContent = arrested === 'burned' || arrested === 'shot' ? 'WASTED' : arrested ? 'BUSTED' : 'DAWN';
+  $('busted').classList.remove('on');          // the stamp gives way to the end screen
+  document.body.classList.remove('playing');
+  $('over').classList.remove('hidden');
+}
+$('start').addEventListener('click', start);
+$('retry').addEventListener('click', start);
+
+// ---------- menu music on the title and result screens ("Up on a Housetop" and "Silent Night", Kevin MacLeod, CC BY 3.0) ----------
+const menuMusic = new Audio('./assets/audio/housetop.mp3');
+menuMusic.loop = true; menuMusic.volume = 0; menuMusic.preload = 'auto';
+let musicTarget = 0;
+setInterval(() => {                    // gentle fades in and out
+  menuMusic.volume = clamp(menuMusic.volume + clamp(musicTarget - menuMusic.volume, -0.04, 0.04), 0, 1);
+  if (musicTarget === 0 && menuMusic.volume < 0.01 && !menuMusic.paused) menuMusic.pause();
+}, 60);
+let musicTrack = 'housetop';             // 'housetop' for the title and the dawn, 'sad' ("Silent Night") when the night ends badly
+function music(on, restart, track = 'housetop') {
+  musicTarget = on ? (track === 'sad' ? 0.6 : 0.5) : 0;
+  if (!on) return;
+  if (track !== musicTrack) { musicTrack = track; menuMusic.src = './assets/audio/' + track + '.mp3?v=2'; menuMusic.volume = 0; }
+  else if (restart) menuMusic.currentTime = 0;
+  menuMusic.play().catch(() => {});
+}
+music(true);                           // browsers only allow this before a click on sites the player has used before...
+const kickMusic = (e) => { if (game.mode === 'title' && menuMusic.paused && !(e.target.closest && e.target.closest('#start'))) music(true); };
+addEventListener('pointerdown', kickMusic); addEventListener('keydown', kickMusic);      // ...otherwise it starts with the first touch or key on the title screen
+
+// ---------- frame ----------
+function angleLerp(a, b, t) {
+  let d = (b - a) % (Math.PI * 2);
+  if (d > Math.PI) d -= Math.PI * 2;
+  if (d < -Math.PI) d += Math.PI * 2;
+  return a + d * t;
+}
+
+function update(dt) {
+  const playing = game.mode === 'play';
+  game.clock += dt;
+  const free = playing && !player.anim && !player.climb && !player.photo;
+  const thr = free ? (keys.up ? 1 : 0) - (keys.down ? 1 : 0) : 0;
+  const steer = free ? (keys.left ? 1 : 0) - (keys.right ? 1 : 0) : 0;
+
+  for (const c of police) { if (playing && c.police && !(c.disabled > 0) && !c.out) policeAI(c, dt); else c.ai = null; }
+  for (const c of cars) if (c.route0) { if (c.driver && !c.wreck && c !== player.car && game.mode !== 'title') trafficAI(c, dt); else c.ai = null; }
+  for (const c of cars) {
+    const me = c === player.car;
+    updateCar(c, dt, me ? thr : c.ai ? c.ai.thr : 0, me ? steer : c.ai ? c.ai.steer : 0);
+  }
+  carsCollide();
+
+  let speed = 0;
+  santa.visible = !player.car && game.mode !== 'title';
+  if (game.death) updateDeath(dt);
+  else if (game.blast) updateBlast(dt);
+  else if (game.bust) updateBust(dt);
+  else if (player.climb) updateClimb(dt);
+  else if (player.anim) updateSteal(dt);
+  else if (player.photo) { /* the photo scene places him */ }
+  else if (player.car) {
+    const c = player.car;
+    player.x = c.x; player.z = c.z; player.h = c.h;
+    speed = Math.hypot(c.vx, c.vz);
+    seatFigure(santa, c);
+    santa.userData.arms[0].rotation.x = -1.2 + steer * 0.4; santa.userData.arms[1].rotation.x = -1.2 - steer * 0.4;
+  } else {
+    player.h += steer * 3.0 * dt;
+    const v = thr > 0 ? 8.5 : thr < 0 ? -4 : 0;
+    player.x += Math.sin(player.h) * v * dt; player.z += Math.cos(player.h) * v * dt;
+    if (!player.roof) resolve(player, 0.5);
+    for (const c of cars) {       // do not walk through cars
+      const dx = player.x - c.x, dz = player.z - c.z, d = Math.hypot(dx, dz);
+      if (!player.roof && d < 2.1 && d > 1e-4) { player.x = c.x + (dx / d) * 2.1; player.z = c.z + (dz / d) * 2.1; }
+    }
+    player.walk += Math.abs(v) * dt * 1.6;
+    const sw = v ? Math.sin(player.walk) * 0.8 : 0;
+    pose(santa, sw, -sw, sw);
+    if (player.roof) {            // kept on the roof, standing on its slope
+      const r = player.roof;
+      if (Math.abs(player.x - r.x) > r.w / 2 - 0.3 || Math.abs(player.z - r.z) > r.d / 2 - 0.3) jumpDown();      // walked off the edge
+      else {
+        const ry = roofAt(r, player.x, player.z);
+        if (ry !== null) { player.y = ry; player.rx = player.x; player.rz = player.z; }
+        else {                    // nothing underfoot: a seam in the roof if there is roof again just ahead, otherwise the edge
+          const dx = player.x - (player.rx ?? player.x), dz = player.z - (player.rz ?? player.z), dl = Math.hypot(dx, dz) || 1;
+          const ahead = (k) => roofAt(r, player.x + (dx / dl) * k, player.z + (dz / dl) * k) !== null;
+          if (!(dl < 1.4 && (ahead(0.6) || ahead(1.2)))) jumpDown();
+        }
+      }
+    }
+    santa.position.set(player.x, player.y + (v ? Math.abs(Math.sin(player.walk)) * 0.12 : 0), player.z);
+    santa.rotation.set(0, player.h, 0);
+  }
+  updateVictims(dt);
+  updateHome(dt);
+  for (let i = figures.length - 1; i >= 0; i--) {          // advance the animation of everyone visible and nearby
+    const f = figures[i];
+    if (!f.parent) { figures.splice(i, 1); continue; }
+    if (!f.visible || f.userData.frozen) continue;
+    if (Math.abs(f.position.x - camera.position.x) + Math.abs(f.position.z - camera.position.z) < 110) { f.userData.mixer.update(dt); if (f.userData.stout || f.userData.rig) stoutPose(f, dt); }
+  }
+  updateEnemies(dt, playing, speed);
+  updateWeapons(dt, playing);
+  updatePeds(dt, playing, speed);
+  megaphone(); convo();
+  if (game.photo) updatePhoto(dt);
+  updateDamage(dt);
+
+  // presents in the air
+  for (let i = flying.length - 1; i >= 0; i--) {
+    const f = flying[i];
+    f.t += dt / 0.75;
+    const t = Math.min(f.t, 1);
+    f.mesh.position.lerpVectors(f.from, f.to, t);
+    f.mesh.position.y += Math.sin(t * Math.PI) * 9;
+    f.mesh.rotation.x += dt * 9; f.mesh.rotation.z += dt * 6;
+    if (t >= 1) { scene.remove(f.mesh); flying.splice(i, 1); if (playing) delivered(f.house); }
+  }
+
+  if (playing) {
+    game.time -= dt;
+    if (game.time <= 0) { game.time = 0; startDawn(); }
+  }
+
+  // camera
+  const kc = 1 - Math.exp(-14 * dt);
+  game.camX += (player.x - game.camX) * kc; game.camZ += (player.z - game.camZ) * kc;
+  const camTarget = player.anim ? player.anim.car.h : player.h;
+  if (!player.photo) game.camH = angleLerp(game.camH, camTarget, 1 - Math.exp(-4 * dt));      // the camera holds still for the photo, so they can turn and face it
+  const dist = player.car ? 12 + speed * 0.16 : player.anim ? 9.5 : 8.5, height = game.bust ? 9.5 : player.car ? 6 : 4.6;   // look down on the arrest so cars do not block the view
+  const sx = Math.sin(game.camH), sz = Math.cos(game.camH);
+  game.shake *= Math.exp(-6 * dt);
+  const sh = game.shake * 0.8;
+  camera.position.set(game.camX - sx * dist + rand(-sh, sh), height + player.y * 0.75 + rand(-sh, sh), game.camZ - sz * dist);
+  if (camera.position.y < 9) {
+    const cx = camera.position.x, cz = camera.position.z;
+    let t = 1;
+    for (let k = 2; k <= 12; k++) {
+      const u = k / 12, x = game.camX + (cx - game.camX) * u, z = game.camZ + (cz - game.camZ) * u;
+      if (colliders.some((b) => b.x1 - b.x0 > 3 && x > b.x0 - 0.5 && x < b.x1 + 0.5 && z > b.z0 - 0.5 && z < b.z1 + 0.5)) { t = Math.max(0.15, (k - 1) / 12); break; }
+    }
+    game.camT += (t - game.camT) * Math.min(1, dt * (t < game.camT ? 25 : 3));
+    camera.position.set(game.camX + (cx - game.camX) * game.camT, camera.position.y + (1 - game.camT) * 3.2, game.camZ + (cz - game.camZ) * game.camT);
+  } else game.camT = 1;
+  camera.lookAt(game.camX + sx * 5, 1.5 + player.y * 0.85, game.camZ + sz * 5);
+  if (game.freeCam) { camera.position.copy(game.freeCam.pos); camera.lookAt(game.freeCam.at); }   // debugging: hold a fixed view
+
+  if (game.mode === 'title') {          // before the game starts the camera drifts round the park
+    const a = game.clock * 0.05 + 0.9;
+    game.camX = 0; game.camZ = 0;
+    camera.position.set(Math.cos(a) * 62, 20, Math.sin(a) * 62);
+    camera.lookAt(0, 7, 0);
+  }
+
+  // the moon's shadow box follows the player
+  moonLight.position.set(game.camX - 55, 95, game.camZ + 38);
+  moonLight.target.position.set(game.camX, 0, game.camZ);
+  if (game.photo && game.photo.cam) {       // the photo is framed from the front
+    const ph = game.photo, e = 1 - Math.exp(-5 * dt);
+    ph.cam.lerp(ph.camTo, e); ph.look.lerp(ph.mid, e);
+    camera.position.copy(ph.cam); camera.lookAt(ph.look);
+  }
+  if (game.dawn) updateDawn(game.realDt ?? dt);      // the sun keeps real time while the town moves in slow motion
+
+  // headlight follows the driven car
+  if (player.car) {
+    const f = { x: Math.sin(player.h), z: Math.cos(player.h) };
+    headlight.intensity = 110;
+    headlight.position.set(player.x + f.x * 2, 1.4, player.z + f.z * 2);
+    headlight.target.position.set(player.x + f.x * 22, 0, player.z + f.z * 22);
+  } else headlight.intensity = 0;
+
+  // snow drifts in a box that follows the camera
+  const p = snowPos, cxm = camera.position.x - SNOW_BOX / 2, czm = camera.position.z - SNOW_BOX / 2;
+  for (let i = 0; i < SNOW_N; i++) {
+    const k = i * 3;
+    p[k + 1] -= (5 + (i % 5)) * dt;
+    p[k] += Math.sin(i + p[k + 1] * 0.3) * dt * 1.2;
+    if (p[k + 1] < 0) p[k + 1] += 40;
+    p[k] = cxm + ((((p[k] - cxm) % SNOW_BOX) + SNOW_BOX) % SNOW_BOX);
+    p[k + 2] = czm + ((((p[k + 2] - czm) % SNOW_BOX) + SNOW_BOX) % SNOW_BOX);
+  }
+  snowGeo.attributes.position.needsUpdate = true;
+
+  beacon.material.opacity = 0.26 + Math.sin(game.clock * 4) * 0.08;
+  const tw = Math.abs(Math.floor(game.clock / 0.6)) % 2;        // fairy lights twinkle in turn
+  bulbMats[tw].color.setScalar(1.7); bulbMats[1 - tw].color.setScalar(0.7);
+
+  // engine sound
+  if (engGain) {
+    const on = playing && player.car;
+    engGain.gain.value += ((on ? 0.5 : 0) - engGain.gain.value) * Math.min(1, dt * 8);
+    if (engSrc) engSrc.playbackRate.value = 0.75 + speed / 26;          // revs follow the speed
+    const tune = playing && !!player.car;                               // radio on while Santa is in a car
+    if (tune && radio.paused) { if (!radio.src) radio.src = './assets/audio/' + RADIO[radioIx] + '.mp3'; radio.play().catch(() => {}); showRadio(); }
+    else if (!tune && !radio.paused && radioGain.gain.value < 0.02) { radio.pause(); $('radio').classList.remove('on'); }
+    radioGain.gain.value += ((tune ? 0.6 : 0) - radioGain.gain.value) * Math.min(1, dt * 4);
+    if (!playing) { sirenGain.gain.value = 0; heliGain.gain.value = 0; }
+  }
+
+  // hud
+  if (game.target) {
+    const dx = game.target.x - player.x, dz = game.target.z - player.z, d = Math.hypot(dx, dz);
+    const rel = Math.atan2(dx, dz) - game.camH;
+    $('arrow').style.transform = 'rotate(' + (-rel * 180 / Math.PI).toFixed(1) + 'deg)';
+    $('dist').textContent = Math.round(d) + ' M';
+    const hint = $('hint');
+    let text = '';
+    if (free) {
+      const gap = gapTo(game.target);
+      if (player.roof) text = player.roof === game.target && nearChimney(player.roof) ? '<b>SPACE</b> 煙突にプレゼントを入れる' : '';
+      else if (!player.car && gap <= 4) text = '<b>SPACE</b> 屋根に跳び乗る';
+      else if (player.car && gap <= 14) text = '<b>E</b> 降りて壁へ';
+      else if (!player.car && nearestCar()) text = nearestCar().stolen ? '<b>E</b> 車に乗る' : '<b>E</b> 車を奪う';
+    }
+    if (text) { if (hint.innerHTML !== text) hint.innerHTML = text; hint.classList.add('on'); }
+    else hint.classList.remove('on');
+  }
+  if ((game.mapTick = (game.mapTick || 0) + 1) % 3 === 0) {
+    const cv = $('map'), g2 = cv.getContext('2d'), S2 = cv.width, k = S2 / (HALF * 2 + 16), mx = (x) => (x + HALF + 8) * k, mz = (z) => (z + HALF + 8) * k;
+    g2.clearRect(0, 0, S2, S2);
+    g2.fillStyle = 'rgba(8, 10, 24, .62)'; g2.fillRect(0, 0, S2, S2);
+    g2.strokeStyle = 'rgba(243, 238, 228, .3)'; g2.lineWidth = ROAD * k * 0.55;
+    g2.beginPath();
+    for (let i = 0; i <= N; i++) { const c = roadC(i); g2.moveTo(mx(c), mz(-HALF)); g2.lineTo(mx(c), mz(HALF)); g2.moveTo(mx(-HALF), mz(c)); g2.lineTo(mx(HALF), mz(c)); }
+    g2.stroke();
+    const dot = (x, z, r, col) => { g2.fillStyle = col; g2.beginPath(); g2.arc(mx(x), mz(z), r, 0, 6.3); g2.fill(); };
+    for (const pk of pickups) dot(pk.x, pk.z, 2.2, '#9aa4b4');
+    for (const k of medkits) if (k.wait <= 0) dot(k.x, k.z, 2.6, '#5cff8a');
+    if (game.target) { g2.fillStyle = game.gold ? '#ff5ad0' : '#e6c170'; g2.fillRect(mx(game.target.x) - 4, mz(game.target.z) - 4, 8, 8); }
+    const flash = Math.floor(game.clock * 4) % 2 ? '#ff3b3b' : '#4a7dff';
+    for (const c of police) if (c.police) dot(c.x, c.z, c.tank ? 4.5 : 3, flash);
+    for (const o of officers) if (!o.dead) dot(o.x, o.z, 2, flash);
+    if (heli && !heli.dead) { g2.strokeStyle = flash; g2.lineWidth = 1.5; g2.beginPath(); g2.arc(mx(heli.x), mz(heli.z), 5, 0, 6.3); g2.stroke(); }
+    g2.save(); g2.translate(mx(player.x), mz(player.z)); g2.rotate(-player.h + Math.PI);
+    g2.fillStyle = '#fff'; g2.beginPath(); g2.moveTo(0, -7); g2.lineTo(5, 6); g2.lineTo(0, 3); g2.lineTo(-5, 6); g2.closePath(); g2.fill(); g2.restore();
+  }
+  const tm = $('time');
+  const sec = Math.ceil(game.time);
+  tm.textContent = Math.floor(sec / 60) + ':' + String(sec % 60).padStart(2, '0');
+  const crit = game.mode === 'play' && game.time <= 10;
+  tm.classList.toggle('low', game.time < 15); tm.classList.toggle('crit', crit);
+  $('alarm').classList.toggle('on', crit);
+  if (crit) {                              // the last ten seconds: a tick and a jolt of the clock every second, and Santa notices
+    if (sec !== game.tickSec) { game.tickSec = sec; play('tick', 0.9, sec <= 3 ? 1.25 : 1); tm.classList.remove('beat'); void tm.offsetWidth; tm.classList.add('beat'); }
+    if (!game.lateSaid) {                  // the first time tonight he always says something; after that only now and then, and never the same line
+      game.lateSaid = true;
+      if (once('lateFirst') || Math.random() < 0.35) { const ix = draw1('santa_late', SANTA.late.length); if (ix) santaMust(SANTA.late[ix - 1][0], SANTA.late[ix - 1][1]); }
+    }
+  } else { game.tickSec = -1; if (game.time > 14) game.lateSaid = false; }
+  if (player.car && player.car.fuse > 0 && !player.car.warned) { player.car.warned = true; santaSays('fire', 0.7); }
+  $('score').textContent = String(game.score).padStart(2, '0');
+  const lv = String(wantedLevel()), st = $('stars');
+  if (st.dataset.lv !== lv) { st.dataset.lv = lv; st.innerHTML = [0, 1, 2, 3, 4].map((i) => '<span' + (i < +lv ? ' class="on"' : '') + '>★</span>').join(''); }
+}
+
+// bloom so that windows, fairy lights and headlamps glow; dropped automatically on slow machines
+const composer = new EffectComposer(renderer, new THREE.WebGLRenderTarget(innerWidth, innerHeight, { type: THREE.HalfFloatType, samples: 4 }));
+composer.addPass(new RenderPass(scene, camera));
+composer.addPass(new UnrealBloomPass(new THREE.Vector2(innerWidth, innerHeight), 0.38, 0.5, 1.0));
+composer.addPass(new OutputPass());
+let fancy = true, slowFor = 0;
+function draw() {
+  if (fancy) composer.render(); else renderer.render(scene, camera);
+}
+function resize() {
+  renderer.setSize(innerWidth, innerHeight, false);
+  composer.setPixelRatio(renderer.getPixelRatio());
+  composer.setSize(innerWidth, innerHeight);
+  camera.aspect = innerWidth / innerHeight;
+  camera.updateProjectionMatrix();
+}
+addEventListener('resize', resize);
+resize();
+reset();
+
+let last = performance.now(), last0 = last;
+// the moment Santa is killed, arrested or beaten by the dawn, the world drops into slow motion before the word appears
+function startSlow(kind, word) {
+  game.slowmo = { t: 0 };
+  document.body.classList.remove('fx-wasted', 'fx-busted');
+  if (kind !== 'dawn') { document.body.classList.add('fx-' + kind); play('sting', 0.9); }
+  const st = $('busted');
+  st.classList.remove('on'); st.classList.toggle('dawn', kind === 'dawn'); st.textContent = word;
+  clearTimeout(startSlow.timer);
+  startSlow.timer = setTimeout(() => { if (game.slowmo) st.classList.add('on'); }, 520);
+}
+function endSlow() { game.slowmo = null; clearTimeout(startSlow.timer); document.body.classList.remove('fx-wasted', 'fx-busted'); $('busted').classList.remove('dawn'); }
+function slowScale(dt) {
+  const m = game.slowmo;
+  if (!m) return 1;
+  m.t += dt;
+  return m.t < 0.15 ? 1 - 0.82 * (m.t / 0.15) : m.t < 2.3 ? 0.18 : Math.min(0.6, 0.18 + (m.t - 2.3) * 0.7);
+}
+function frame(now) {
+  const dt = clamp((now - last) / 1000, 0, 0.05);
+  last = now;
+  const raw = (now - last0) / 1000;
+  last0 = now;
+  if (raw < 0.2) slowFor = raw > 0.034 ? slowFor + raw : Math.max(0, slowFor - raw);
+  if (fancy && slowFor > 3) { fancy = false; moonLight.castShadow = false; renderer.setPixelRatio(1); resize(); }
+  game.realDt = dt;
+  if (!window.__pause) update(dt * slowScale(dt));      // debugging: freeze the world for a screenshot
+  draw();
+  requestAnimationFrame(frame);
+}
+requestAnimationFrame(frame);
+
+// for debugging in the console
+$('start').disabled = false;
+$('start').textContent = 'START';
+window.__g = { makeFigure, figures, santa, STOUT_POSE, album, snapPhoto, startPhoto, startDawn, hurt, busted, gunModel, makeCar, held, medkits, MODELS, rockets, draw, isFancy: () => fancy, peds, addDamage, pickups, tracers, WEAPONS, game, player, cars, houses, victims, police, keys, use, throwPresent, start, update, renderer, scene, camera };
