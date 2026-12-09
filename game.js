@@ -2367,7 +2367,15 @@ function heliFly(c, dt, thr, steer) {
   if (!up && c.alt < 0.06) c.alt = 0;
   const air = c.alt > 1, fx = Math.sin(c.h), fz = Math.cos(c.h), lx = Math.cos(c.h), lz = -Math.sin(c.h);
   let vf = c.vx * fx + c.vz * fz, vl = c.vx * lx + c.vz * lz;
-  if (air && on) { vf = clamp(vf + thr * 18 * dt, -12, 32); c.h += steer * 1.6 * dt; }
+  if (air && on) {
+    const tb = !!c.sleigh && keys.turbo && thr > 0, lim = tb ? 58 : 32;      // the sleigh has a turbo as well: Shift, for as long as it is held
+    if (tb && !c.boost) { play('rocket', 0.35); game.shake = Math.max(game.shake, 0.25); }
+    c.boost = tb;
+    vf = Math.max(-12, vf + thr * (tb ? 46 : 18) * dt);
+    if (vf > lim) vf = Math.max(lim, vf - 40 * dt);            // letting go of it, the speed comes back down gently
+    if (tb && Math.random() < dt * 30) puff(c.x - fx * 2.4 + rand(-0.5, 0.5), c.alt + 0.6, c.z - fz * 2.4 + rand(-0.5, 0.5), 1, 0.7, 0.3, rand(0.5, 2), 0.35);
+    c.h += steer * 1.6 * dt;
+  } else c.boost = false;
   vf *= Math.exp(-(air ? 0.6 : 5) * dt); vl *= Math.exp(-2 * dt);
   c.vx = fx * vf + lx * vl; c.vz = fz * vf + lz * vl;
   c.x = clamp(c.x + c.vx * dt, -HALF - 25, HALF + 25); c.z = clamp(c.z + c.vz * dt, -HALF - 25, HALF + 25);
@@ -3503,7 +3511,7 @@ const MAX_DAMAGE = 14;       // a car takes roughly a dozen hard crashes before 
 // the codes are not written here: each is known only by its hash (and, for the ones on the board in the church, in a scrambled spelling the board unscrambles)
 const codeHash = (s) => { let h = 0x811c9dc5; for (let r = 0; r < 1500; r++) { for (const ch of s + '|noel') { h ^= ch.charCodeAt(0); h = Math.imul(h, 0x01000193) >>> 0; } h ^= r; } return h >>> 0; };
 const unscramble = (s) => s.replace(/[A-Z]/g, (c) => String.fromCharCode((c.charCodeAt(0) - 52) % 26 + 65));
-const CHEATS = [['OHYY', 'レヴエルトを元の場所に戻す', cheatLambo, 1524736549, 4], ['OBBZ', '戦車を出す', cheatTank, 859642289, 4], ['UBUBUB', 'ヘリコプターを出す', cheatHeli, 1675901981, 6]];
+const CHEATS = [['OHYY', 'レヴエルトを元の場所に戻す', cheatLambo, 1524736549, 4], ['OBBZ', '戦車を出す', cheatTank, 859642289, 4], ['UBUBUB', 'ヘリコプターを出す', cheatHeli, 1675901981, 6], ['NZZB', '全ての武器と弾を補充する', cheatAmmo, 3567796689, 4]];
 let cheatBuf = '', escAt = 0;
 function cheatKey(ch) {
   cheatBuf = (cheatBuf + ch).slice(-16);
@@ -3602,7 +3610,7 @@ function updateLogoShows(dt) {
 function runCheat(c) {
   if (game.mode !== 'play' || !(hasKey || c[5]) || usedCheats.has(c[2])) return;
   if (!c[2]()) return;
-  if (c[2] !== cheatLogo) usedCheats.add(c[2]);      // each of the others is good for one vehicle a night      // the codes mean nothing to anybody who has not been inside the church (the company's name needs no key)
+  if (c[2] !== cheatLogo && c[2] !== cheatAmmo) usedCheats.add(c[2]);      // each of the others is good for one vehicle a night      // the codes mean nothing to anybody who has not been inside the church (the company's name needs no key)
   play('pickup', 0.9); game.shake = Math.max(game.shake, 0.2);
   toast('《CHEAT：' + c[1] + '》', 'say');
 }
@@ -3626,6 +3634,18 @@ function cheatTank() {
   const c = spawnTank(cheatSpot(4));
   police.splice(police.indexOf(c), 1);
   Object.assign(c, { police: false, cheat: true, stolen: true, h: player.h, fireT: 0, max: 15, accel: 11 });
+  return true;
+}
+// every gun, full: the rifle only for whoever has already fetched it from the water tower this night
+function cheatAmmo() {
+  const rifle = (sniperBox && sniperBox.taken) || player.arsenal.some((a) => a.type === 'sniper');
+  for (const type of Object.keys(WEAPONS)) {
+    if (type === 'sniper' && !rifle) continue;
+    const have = player.arsenal.find((a) => a.type === type);
+    if (have) have.ammo = Math.max(have.ammo, WEAPONS[type].ammo); else player.arsenal.push({ type, ammo: WEAPONS[type].ammo, cd: 0 });
+  }
+  if (!player.weapon) player.weapon = player.arsenal[0];
+  ringFx(player.x, player.y + 0.15, player.z, 0xffd45e, 6); play('pickup', 0.9); pop('weapon');
   return true;
 }
 function cheatHeli() {
