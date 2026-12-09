@@ -2634,7 +2634,7 @@ function throwPresent() {
   if (game.mode !== 'play' || player.anim || player.climb) return;
   const done = game.free || game.won;
   if (done && player.jy > 0) return;
-  if (player.roof && done) { jump(); return; }
+  if (player.roof && done && !(player.roof === game.target && nearChimney(player.roof))) { jump(); return; }      // after the night's work Space jumps, except by the chimney of the house that is waiting: there it still delivers
   if (player.roof) {
     const h = player.roof;
     if (h !== game.target) { toast('この家ではない', 'bad'); sfx.no(); return; }
