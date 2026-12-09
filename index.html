@@ -362,6 +362,13 @@
   body.mobile.playing #gear { top: 80px; right: 12px; width: 30px; height: 30px; }
   #qrBtn { display: none; position: fixed; left: 50%; bottom: 22%; transform: translateX(-50%); z-index: 30; padding: 8px 16px; border: 2px solid #08080c; background: #f0c44c; color: #08080c; box-shadow: 3px 3px 0 #08080c; cursor: pointer; font: 800 15px/1 "Hiragino Sans", "Yu Gothic", sans-serif; }
   #qrBtn.on { display: block; }
+  #repair { display: none; position: fixed; left: 50%; bottom: 22%; transform: translateX(-50%); z-index: 30; width: min(260px, 60vw); padding: 8px 12px 10px; background: rgba(8,8,12,.78); color: #f3eee4; font: 800 14px/1 "Hiragino Sans", "Yu Gothic", sans-serif; letter-spacing: .12em; text-align: center; pointer-events: none; }
+  #repair.on { display: block; }
+  #repair div { margin-top: 7px; height: 6px; background: rgba(255,255,255,.18); }
+  #repair i { display: block; height: 100%; width: 0; background: #f0c44c; }
+  #repair.work i { background: #5cff8a; }
+  #repair.done { background: #1f9d55; color: #fff; }
+  #repair.done i { background: #fff; }
   #scope { display: none; position: fixed; inset: 0; z-index: 25; pointer-events: none; background: radial-gradient(circle at 50% 50%, transparent 0, transparent 36vmin, #000 36.4vmin); }
   #scope.on { display: block; }
   #scope i, #scope b { position: absolute; left: 50%; top: 50%; background: rgba(0,0,0,.85); }
@@ -569,6 +576,7 @@
 <div id="scope"><i></i><b></b></div>
 <div id="scopeHint"><b>V</b>／右クリック：スコープ</div>
 <div id="teaser"><b>ZOMBIE MODE</b><span>COMING SOON</span></div>
+<div id="repair"><span id="repairText"></span><div><i id="repairBar"></i></div></div>
 <div id="locked">鍵がかかっている</div>
 <button id="qrBtn"><b>Z</b>拡大</button>
 <div id="qrView" class="hidden"><img id="qrImg" alt=""></div>
@@ -603,6 +611,6 @@
 <div id="viewer"><img id="viewImg" alt="photo with Santa"><a id="viewSave" class="save" download="santa-photo.jpg">DOWNLOAD</a></div>
 
 <script type="importmap">{ "imports": { "three": "./vendor/three.module.js" } }</script>
-<script type="module" src="./game.js?v=163"></script>
+<script type="module" src="./game.js?v=164"></script>
 </body>
 </html>
