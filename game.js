@@ -1617,7 +1617,7 @@ const SOUND_FILES = ['amb_town', 'amb_crowd', 'amb_birds', 'car_pass', 'door_ope
   ...[1, 2, 3, 4, 5].flatMap((i) => ['voice/e' + i + 'm', 'voice/e' + i + 'f']), 'voice/o1', 'voice/o2', 'voice/o3', 'voice/o4'];
 const STATIONS = [['SANTA MIC', ['radio_song5', 'radio_song6', 'radio_song7', 'radio_song8', 'radio_song9']],      // Japanese songs written for the game: the station the radio starts on
   ['BLACKOUT 12.25', ['radio_rap1', 'radio_rap2', 'radio_rap3', 'radio_song4']],      // rap
-  ['North Pole FM', ['radio_king', 'radio_wish', 'radio_tree']], ['COAL 24.12 FM', ['radio_trap1', 'radio_trap2', 'radio_trap3', 'radio_trap4', 'radio_trap5', 'radio_trap6']],
+  ['North Pole FM', ['radio_king', 'radio_wish', 'radio_tree']], ['COAL FM', ['radio_trap1', 'radio_trap2', 'radio_trap3', 'radio_trap4', 'radio_trap5', 'radio_trap6']],
   ['RUDOLPH 808', ['radio_hip1', 'radio_hip2', 'radio_hip3', 'radio_hip4', 'radio_hip5', 'radio_hip6', 'radio_hip7', 'radio_hip8', 'radio_hip9', 'radio_hip10', 'radio_hip11']]];      // one station per genre; R (or the radio button) changes it
 let station = 0, RADIO = STATIONS[0][1];
 const RADIO_INFO = { radio_king: 'Good King Wenceslas — Airmen of Note', radio_wish: 'We Wish You a Merry Christmas — USAF Band of Mid-America', radio_tree: 'O Christmas Tree — Airmen of Note',
