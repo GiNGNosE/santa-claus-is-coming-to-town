@@ -763,13 +763,14 @@ function churchBlock(bx, bz) {
   box(town, 0.06, 0.08, 34, TRIM, bx - 18.5, 1.5, bz - 0.2); box(town, 15.5, 0.08, 0.06, TRIM, bx - 10.9, 1.5, bz - 18.5);
   makeTree(bx - 6, bz + 8, 1.3, 0); makeTree(bx + 15, bz + 12, 1.1, 12); makeTree(bx - 14, bz + 13, 1.0, 0);
 }
+const PUMP_HP = 10;      // a pump takes a fair amount before it goes up: some nine pistol rounds, two shotgun blasts, or two hard rams
 function makePump(x, z) {
   const g = new THREE.Group();
   box(g, 0.9, 1.7, 0.6, lam(0xe8e8ec), 0, 0.85, 0); box(g, 0.92, 0.45, 0.62, lam(0xd8262e), 0, 1.5, 0); box(g, 0.6, 0.3, 0.64, glow(0xbfe8ff), 0, 1.05, 0);
   g.position.set(x, 0.3, z); scene.add(g);
   g.traverse((o) => { if (o.isMesh) o.castShadow = true; });
   addCollider(x, z, 0.6, 0.45);
-  pumps.push({ x, z, g, dead: false, fuse: -1 });
+  pumps.push({ x, z, g, dead: false, fuse: -1, hp: PUMP_HP, ram: 0 });
 }
 const canopies = [];
 function gasBlock(bx, bz) {
@@ -1559,7 +1560,7 @@ function reset() {
   for (const p of dropped.concat(flying.map((f) => f.mesh))) scene.remove(p);
   dropped.length = 0; flying.length = 0;
   houses.forEach((h) => (h.done = false));
-  for (const p of pumps) { p.dead = false; p.fuse = -1; p.g.scale.y = 1; p.g.traverse((o) => { if (o.userData.mat) { o.material = o.userData.mat; o.userData.mat = null; } }); }
+  for (const p of pumps) { p.dead = false; p.fuse = -1; p.hp = PUMP_HP; p.ram = 0; p.g.scale.y = 1; p.g.traverse((o) => { if (o.userData.mat) { o.material = o.userData.mat; o.userData.mat = null; } }); }
   for (const c of caches) { c.wait = 0; c.g.visible = true; }
   Object.assign(player, { x: 0, y: 0, z: START_Z, h: START_H, car: null, anim: null, climb: null, roof: null });
   Object.assign(game, { time: START_TIME, score: 0, shake: 0, camH: player.h, camX: player.x, camZ: player.z, camT: 1 });
@@ -4009,7 +4010,7 @@ function shoot() {
         const man = car ? null : people.find((o) => !o.dead && Math.hypot(o.x - x, o.z - z) < 0.9);
         const wall = !car && !man && colliders.some((b) => x > b.x0 && x < b.x1 && z > b.z0 && z < b.z1);
         const pm = pumps.find((p) => !p.dead && Math.hypot(p.x - x, p.z - z) < 1.2);
-        if (pm) { blowPump(pm); len = d; break; }
+        if (pm) { hitPump(pm, W.dmg); len = d; break; }
         if (!car && !man && !wall) continue;
         if (car) { addDamage(car, W.dmg); if (car.police) game.crime += W.dmg / 5; }
         if (man) killPerson(man, dx * 6, dz * 6, 'shot');
@@ -4179,7 +4180,7 @@ function scopeShot(W) {
   for (const o of peds.concat(victims, officers)) if (!o.dead) { tryAt(o.x, 1.0, o.z, 0.55, () => killPerson(o, _sd.x * 6, _sd.z * 6, 'shot')); tryAt(o.x, 1.6, o.z, 0.4, () => killPerson(o, _sd.x * 6, _sd.z * 6, 'shot')); }
   for (const c of cars) if (!c.wreck && c !== player.car) tryAt(c.x, 0.9 + (c.y || 0) + (c.alt || 0), c.z, 1.6, () => { addDamage(c, W.dmg); if (c.police) game.crime += W.dmg / 5; });
   if (heli && !heli.dead) tryAt(heli.x, heli.y, heli.z, 3, () => { heli.hp -= 14; });
-  for (const pm of pumps) if (!pm.dead) tryAt(pm.x, 1, pm.z, 1.1, () => blowPump(pm));
+  for (const pm of pumps) if (!pm.dead) tryAt(pm.x, 1, pm.z, 1.1, () => hitPump(pm, W.dmg));
   for (let d = 2; d < bt; d += 1.2) {              // a wall or the ground in the way stops it short
     const x = _so.x + _sd.x * d, y = _so.y + _sd.y * d, z = _so.z + _sd.z * d;
     if (y < 0.1 || (y < 3 && colliders.some((b) => x > b.x0 && x < b.x1 && z > b.z0 && z < b.z1))) { bt = d; best = null; break; }
@@ -4285,6 +4286,12 @@ function updateWeapons(dt, playing) {
   if (w) { $('wname').textContent = WEAPONS[w.type].name + (player.arsenal.length > 1 ? '  ' + (player.arsenal.indexOf(w) + 1) + '/' + player.arsenal.length : ''); $('wammo').textContent = w.ammo; }
 }
 
+function hitPump(p, n) {
+  if (p.dead) return;
+  p.hp -= n;
+  for (let i = 0; i < 3; i++) puff(p.x + rand(-0.4, 0.4), rand(0.8, 1.8), p.z + rand(-0.4, 0.4), 1, 0.8, 0.3, rand(1, 4), 0.2);
+  if (p.hp <= 0) blowPump(p);
+}
 function blowPump(p) {
   if (p.dead) return;
   p.dead = true; p.fuse = -1; p.g.scale.y = 0.3;
@@ -4299,9 +4306,10 @@ function updateTown(dt) {
   for (const p of pumps) {
     if (p.dead) continue;
     if (p.fuse >= 0) { p.fuse -= dt; if (p.fuse < 0) { blowPump(p); continue; } }
+    if (p.hp < PUMP_HP * 0.6 && Math.random() < dt * 5) puff(p.x + rand(-0.3, 0.3), 2, p.z + rand(-0.3, 0.3), 0.25, 0.25, 0.25, rand(1.5, 3), 0.9);      // hurt: it smokes
     for (const c of cars) {             // driven into at speed (checked just before the bumper arrives: the collision itself stops the car)
       const dx = p.x - c.x, dz = p.z - c.z, d = Math.hypot(dx, dz), sp = Math.hypot(c.vx, c.vz);
-      if (d < 3.6 && sp > 7 && c.vx * dx + c.vz * dz > 0.85 * sp * d) { blowPump(p); break; }
+      if (d < 3.6 + sp * 0.05 && sp > 18 && game.clock > p.ram && c.vx * dx + c.vz * dz > 0.85 * sp * d) { p.ram = game.clock + 0.8; hitPump(p, 5.5); if (p.dead) break; }      // a hard ram hurts it; a bump does nothing
     }
   }
   for (const c of caches) {
