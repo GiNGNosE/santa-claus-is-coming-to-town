@@ -1574,7 +1574,7 @@ function reset() {
   dropped.length = 0; flying.length = 0;
   houses.forEach((h) => (h.done = false));
   for (const p of pumps) { p.dead = false; p.fuse = -1; p.hp = PUMP_HP; p.ram = 0; p.g.scale.y = 1; p.g.traverse((o) => { if (o.userData.mat) { o.material = o.userData.mat; o.userData.mat = null; } }); }
-  for (const c of caches) { c.wait = 0; c.g.visible = true; }
+  for (const c of caches) { c.wait = 0; c.g.visible = true; if (c.gun) c.gun.visible = false; }
   Object.assign(player, { x: 0, y: 0, z: START_Z, h: START_H, car: null, anim: null, climb: null, roof: null });
   Object.assign(game, { time: START_TIME, score: 0, shake: 0, camH: player.h, camX: player.x, camZ: player.z, camT: 1 });
   santa.scale.setScalar(1);
@@ -4327,11 +4327,29 @@ function updateTown(dt) {
     }
   }
   for (const c of caches) {
-    if (c.wait > 0) { c.wait -= dt; c.g.visible = c.wait <= 0; continue; }
+    // once the night's work is done there is no clock to add to: what waits on the roofs then is a heavy gun, the kind the streets seldom give
+    const done = game.free || game.won;
+    if (done && !c.gun) {
+      c.type = caches.indexOf(c) % 2 ? 'rpg' : 'minigun';
+      c.gun = gunModel(c.type); c.gun.scale.setScalar(2.3); c.gun.position.set(c.x, c.g.position.y + 1.4, c.z); scene.add(c.gun);
+    }
+    if (c.wait > 0) c.wait -= dt;
+    const here = c.wait <= 0;
+    c.g.visible = here && !done; if (c.gun) c.gun.visible = here && done;
+    if (!here) continue;
     c.g.rotation.y += dt * 1.5;
+    if (c.gun) { c.gun.rotation.y += dt * 1.5; c.gun.position.y = c.g.position.y + 1.4 + Math.sin(game.clock * 2.5) * 0.2; }
     if (game.mode === 'play' && player.roof === c.roof && Math.hypot(player.x - c.x, player.z - c.z) < 1.8) {
-      c.wait = 80; c.g.visible = false;
-      game.time += 8; toast('屋根の荷物　+8s', 'good'); sfx.chime(); santaLine('cache', 0.3);
+      c.wait = 80; c.g.visible = false; if (c.gun) c.gun.visible = false;
+      if (done) {
+        const w = WEAPONS[c.type];
+        let have = player.arsenal.find((a) => a.type === c.type);
+        if (have) have.ammo += w.ammo; else { have = { type: c.type, ammo: w.ammo, cd: 0 }; player.arsenal.push(have); }
+        player.weapon = have;
+        ringFx(player.x, player.y + 0.15, player.z, w.color, 5);
+        play('pickup', 0.9); pop('weapon'); toast(w.name, 'good');
+        if (w.rocket) santaLine('rpg', 0.4); else santaSays('gun', 1);
+      } else { game.time += 8; toast('屋根の荷物　+8s', 'good'); sfx.chime(); santaLine('cache', 0.3); }
       fireworks(c.x, c.g.position.y + 3, c.z);
     }
   }
@@ -4867,4 +4885,4 @@ requestAnimationFrame(frame);
 // for debugging in the console
 $('start').disabled = false;
 $('start').textContent = 'START';
-window.__g = { explode, scope, setScope, sniperBox: () => sniperBox, logoReset: () => { logoAt = -1e9; }, stunt: () => ({ RAMP, DECK }), key: (v) => (v === undefined ? hasKey : (hasKey = v)), adHold: () => adHold, CHEATS, runCheat, churchDoor: () => churchDoor, qrSpot: () => qrSpot, CLIPS_ELK, MAX_DAMAGE, chickenSpot: () => chickenSpot, lineCh, screams, adSpots, camera, usedLines, vox, santaLine, santaSays, santaSound, santaCh, grunt, chat, hitCry, peds, amb, VOX, cry, mutter, freeRoam, missionDone, delivered, openMenu, roofs, pumps, caches, colliders, makeFigure, figures, santa, STOUT_POSE, album, snapPhoto, startPhoto, startDawn, hurt, busted, gunModel, makeCar, held, medkits, MODELS, rockets, draw, isFancy: () => fancy, peds, addDamage, pickups, tracers, WEAPONS, game, player, cars, houses, victims, police, keys, use, throwPresent, start, update, renderer, scene, camera };
+window.__g = { explode, caches, scope, setScope, sniperBox: () => sniperBox, logoReset: () => { logoAt = -1e9; }, stunt: () => ({ RAMP, DECK }), key: (v) => (v === undefined ? hasKey : (hasKey = v)), adHold: () => adHold, CHEATS, runCheat, churchDoor: () => churchDoor, qrSpot: () => qrSpot, CLIPS_ELK, MAX_DAMAGE, chickenSpot: () => chickenSpot, lineCh, screams, adSpots, camera, usedLines, vox, santaLine, santaSays, santaSound, santaCh, grunt, chat, hitCry, peds, amb, VOX, cry, mutter, freeRoam, missionDone, delivered, openMenu, roofs, pumps, caches, colliders, makeFigure, figures, santa, STOUT_POSE, album, snapPhoto, startPhoto, startDawn, hurt, busted, gunModel, makeCar, held, medkits, MODELS, rockets, draw, isFancy: () => fancy, peds, addDamage, pickups, tracers, WEAPONS, game, player, cars, houses, victims, police, keys, use, throwPresent, start, update, renderer, scene, camera };
