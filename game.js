@@ -1604,11 +1604,11 @@ const SHOUTS_OWNER = [['o1', 'こらー！わしの車！'], ['o2', '泥棒ー�
 
 // ---------- audio (synthesised, starts on first click) ----------
 // ---------- audio: recorded samples and a car radio (sources in assets/audio/SOURCES.txt), started on the first click ----------
-let ac = null, engGain = null, engSrc = null, eng12Src = null, engA = null, eng12 = null, sirenGain = null, heliGain = null, radio = null, radioGain = null;
+let ac = null, engGain = null, engSrc = null, eng12Src = null, engA = null, eng12 = null, sirenGain = null, heliGain = null, skidGain = null, radio = null, radioGain = null;
 const SND = {};
 const VOICES = true;       // spoken lines (Japanese, generated with ElevenLabs); set to false for text only
-const BUILD = 73;            // bump when a sound file changes, so browsers do not play a stale copy
-const SOUND_FILES = ['amb_town', 'amb_crowd', 'amb_birds', 'car_pass', 'door_open', 'door_close', 'engine', 'engine_v12', 'start', 'thump', 'horn', 'shot_pistol', 'shot_smg', 'shot_shotgun', 'shot_ak', 'rocket', 'crash', 'bodyhit', 'pickup', 'medkit', 'boom1', 'boom2', 'cannon', 'siren', 'heli', 'tick', 'rooster', 'sting', 'shutter', 'voice/n_ph', 'voice/cheese_a', 'voice/cheese_t', 'voice/cheese_g', 'voice/cheese_x', 'voice/cheese_y', 'voice/cheese_z', 'voice/pm13x', 'voice/pm13y', 'voice/pm13z', ...[1, 2, 3, 4, 5, 6, 7, 8].map((i) => 'voice/n_k' + i), 'voice/n_s21', 'voice/n_s22', 'voice/n_s23', 'voice/n_s24', ...[1, 2, 3, 4, 5, 6].map((i) => 'voice/n_q' + i), ...[1, 2, 3, 4, 5].map((i) => 'voice/n_r' + i), ...[1, 2, 3, 4, 5, 6, 7, 8].map((i) => 'voice/n_c' + i), ...Array.from({ length: 10 }, (_, i) => 'voice/mn' + (i + 1)), ...[1, 2, 3, 4, 5, 6, 7, 8, 9].flatMap((i) => ['voice/m' + i, 'voice/n_p' + i]),
+const BUILD = 74;            // bump when a sound file changes, so browsers do not play a stale copy
+const SOUND_FILES = ['skid', 'amb_town', 'amb_crowd', 'amb_birds', 'car_pass', 'door_open', 'door_close', 'engine', 'engine_v12', 'start', 'thump', 'horn', 'shot_pistol', 'shot_smg', 'shot_shotgun', 'shot_ak', 'rocket', 'crash', 'bodyhit', 'pickup', 'medkit', 'boom1', 'boom2', 'cannon', 'siren', 'heli', 'tick', 'rooster', 'sting', 'shutter', 'voice/n_ph', 'voice/cheese_a', 'voice/cheese_t', 'voice/cheese_g', 'voice/cheese_x', 'voice/cheese_y', 'voice/cheese_z', 'voice/pm13x', 'voice/pm13y', 'voice/pm13z', ...[1, 2, 3, 4, 5, 6, 7, 8].map((i) => 'voice/n_k' + i), 'voice/n_s21', 'voice/n_s22', 'voice/n_s23', 'voice/n_s24', ...[1, 2, 3, 4, 5, 6].map((i) => 'voice/n_q' + i), ...[1, 2, 3, 4, 5].map((i) => 'voice/n_r' + i), ...[1, 2, 3, 4, 5, 6, 7, 8].map((i) => 'voice/n_c' + i), ...Array.from({ length: 10 }, (_, i) => 'voice/mn' + (i + 1)), ...[1, 2, 3, 4, 5, 6, 7, 8, 9].flatMap((i) => ['voice/m' + i, 'voice/n_p' + i]),
   ...[1, 2, 3, 4, 5, 6].flatMap((i) => ['voice/v' + i + 'a', 'voice/v' + i + 'b']),
   ...Array.from({ length: 16 }, (_, i) => ['k', 'j', 'b'].map((v) => 'voice/t' + (i + 1) + v)).flat(), 'voice/p1', 'voice/p2', 'voice/p3', 'voice/p4', 'voice/p5', 'voice/p6', 'voice/p7', 'voice/p8', ...Array.from({ length: 9 }, (_, i) => 'voice/n_g' + (i + 1)), ...Array.from({ length: 20 }, (_, i) => 'voice/n_s' + (i + 1)),
   ...Array.from({ length: 12 }, (_, i) => ['a', 't', 'g'].map((v) => 'voice/pf' + (i + 1) + v).concat(['x', 'y', 'z'].map((v) => 'voice/pm' + (i + 1) + v))).flat(),
@@ -1715,9 +1715,9 @@ function initAudio() {
     mix.ped = ac.createGain(); mix.ped.connect(mix.voice); mix.amb = ac.createGain(); mix.amb.connect(mix.sfx);      // passers-by and the town's hum: both drop back while the car radio plays
     applySet(); loadVox();
     const bus = () => { const g = ac.createGain(); g.gain.value = 0; g.connect(mix.sfx); return g; };
-    engGain = bus(); sirenGain = bus(); heliGain = bus();
+    engGain = bus(); sirenGain = bus(); heliGain = bus(); skidGain = bus();
     Promise.all(SOUND_FILES.filter((n) => VOICES || !n.startsWith('voice/')).map((n) => fetch('./assets/audio/' + n + '.mp3?v=' + BUILD).then((r) => r.arrayBuffer()).then((b) => ac.decodeAudioData(b)).then((buf) => { SND[n] = buf; }))).then(() => {
-      for (const [n, g] of [['engine', engGain], ['siren', sirenGain], ['heli', heliGain]]) {      // the three sounds that run continuously
+      for (const [n, g] of [['engine', engGain], ['siren', sirenGain], ['heli', heliGain], ['skid', skidGain]]) {      // the three sounds that run continuously
         const src = ac.createBufferSource();
         src.buffer = SND[n]; src.loop = true;
         if (n === 'engine') {             // two engines on one fader: the ordinary one, and a V12 for the sports car
@@ -1887,7 +1887,7 @@ const SANTA = {
   bleeding: [[17, 'くそ、血が止まらねえ']],
   fire: [[18, 'やべえ、燃えてる']],
 };
-const SANTA2 = {"rpg": [["s_rpg1", "今夜は打ち上げ花火だぜ。"], ["s_rpg2", "派手にいくか。"], ["s_rpg4", "特大のクリスマスクラッカーだ。"]], "gun": [["s_gun3", "これは悪い子用だ。"], ["s_gun4", "これは配らねえ。俺のだ。"], ["s_gun5", "弾丸も入ってる。気が利くな。"]], "hitCop": [["s_hitCop1", "邪魔だ、邪魔だ、邪魔だ！"], ["s_hitCop2", "どけ、配達中だ！"], ["s_hitCop3", "道をあけろ！"], ["s_hitCop4", "妨害してるのはそっちだ！"]], "hitCar": [["s_hitCar1", "悪いな、急いでる。"], ["s_hitCar2", "前見て走れ！"], ["s_hitCar3", "ウインカーぐらい出せ。"], ["s_hitCar4", "ソリなら飛び越えてた。"], ["s_hitCar6", "スタッドレス履いてねえのか。"], ["s_hitCar7", "これは煽り運転じゃねぇ。急いでるだけだ。"]], "steal": [["s_steal1", "暖房は効くのか、これ。"], ["s_steal5", "ガソリンは入ってるな。よし。"], ["s_steal6", "シートが冷てえ。"], ["s_steal7", "ノーマルタイヤかよ。雪だぞ。"], ["s_steal8", "クリスマスソングは切れ。聞き飽きた。"]], "done": [["s_done1", "あと何軒だ。"], ["s_done3", "いい子にしてたな。たぶん。"], ["s_done4", "配達完了！次！"], ["s_done5", "靴下ぐらい吊っとけ。"], ["s_done7", "メリークリスマス。寝てろ。"], ["s_done9", "よし、入った。"], ["s_done10", "受け取れ。"], ["s_done11", "星5レビュー、頼んだぞ"], ["s_done12", "置き配でいいよな"], ["s_done13", "再配達はしねえぞ"]], "cops": [["s_cops1", "サイレンがうるせえな。"], ["s_cops3", "星が増えたか。ツリーにでも飾っとけ。"], ["s_cops4", "また増えやがった。"], ["s_cops5", "追ってくるな、トナカイじゃあるまいし。"], ["s_cops6", "お巡りさんも悪い子か？"]], "shot": [["s_shot3", "撃つな、中身が割れる！"], ["s_list3", "痛！こいつもリストに追加してやろうか？"], ["s_shot4", "サンタを撃つ子は、悪い子だ。"]], "kill": [["s_kill1", "悪い子リスト、1人減った。"], ["s_kill3", "来年のプレゼントは無しだ。"], ["s_kill5", "いい子にしてりゃよかったんだ。"], ["s_kill6", "サンタは全部見てるんだよ。"], ["s_kill7", "クリスマス休戦は無しだ。"], ["s_kill8", "メリークリスマス。永遠にな。"], ["s_kill9", "悪い子、1人減った。"], ["s_kill10", "来年はいい子に生まれてこいよ。"], ["s_kill11", "死体は袋に入れて持って帰るか…"]], "boom": [["s_boom1", "メリークリスマス！"], ["s_boom3", "冬の花火もいいもんだ。"], ["s_boom4", "片付けは警察に任せる。"]], "high": [["s_high1", "いい眺めだ。"], ["s_high2", "高えな。ソリが恋しい。"]], "cache": [["s_cache1", "誰の忘れ物だ？もらっとく。"], ["s_cache2", "屋根の上に荷物か。助かる。"]], "medkit": [["s_medkit1", "生き返るぜ。"], ["s_medkit2", "絆創膏で十分だ。"], ["s_medkit3", "まだやれる。"]], "roof": [["s_roof1", "えっと、ここの家は何だっけな？"], ["s_list2", "この子はリストに載ってるかな？"]], "w_smg": [["s_wsmg1", "ウージーか。毎分600発。プレゼントより速く配れるぜ"]], "pump": [["s_pump1", "派手なイルミネーションだ"]], "fast": [["s_fast1", "トナカイより速ぇぜ"]], "ad": [["s_ad1", "システムアイ？なんか聞いたことある名前の会社だな"]], "start": [["s_start1", "20軒だ。夜明けまでに片付ける。"], ["s_start2", "さあ、仕事だ。"], ["s_start4", "こんな時間にUber走ってねぇしなぁ"]], "half": [["s_half1", "半分だ。悪くねえ。"], ["s_half2", "あと10軒。"]], "almost": [["s_almost1", "あと少しだ。"], ["s_almost2", "もうひと息だ。"]], "morning": [["s_morning1", "朝か。終わったな。"], ["s_morning2", "コーヒーが飲みてえ。"], ["s_morning3", "帰りはどうするかな。"], ["s_morning5", "静かな朝だ。"], ["s_morning6", "来年はもっと早く出る。"]], "copBoom": [["s_hitCop5", "パトカーってのは脆いな。"]], "jack": [["s_steal3", "クリスマスだ、譲り合え。"]], "killNear": [["s_shot1", "赤い服でよかった。血が目立たねえ。"]], "ranOver": [["s_ran1", "歩きスマホしてんじゃねぇよ。"], ["s_ran2", "車は急に止まれねえんだよ。"], ["s_ran3", "轢いたのは車だ。俺じゃねえ。"]], "hunt": [["s_list1", "悪い子はどこかな？"], ["s_hunt2", "隠れても無駄だぞ。サンタには分かる。"], ["s_hunt3", "出ておいで。プレゼントがあるぞ。"], ["s_hunt4", "いい子は寝てる時間だ。起きてるのは誰だ？"], ["s_hunt5", "悪い子の匂いがするな。"], ["s_hunt6", "悪い子にはお仕置きしないとな。"]], "found": [["s_found1", "悪い子みぃっけ！"], ["s_found2", "みーつけた。"], ["s_found3", "おっと、リストで見た顔だな。"], ["s_found4", "お前、去年も載ってたな。"], ["s_found5", "目が合ったな。悪い子だ。"]], "flee": [["s_flee1", "逃げる子は悪い子だ。"], ["s_flee2", "逃げるな。プレゼントだぞ。"], ["s_flee3", "走っても無駄だ。住所は知ってる。"]], "rev": [["s_rev1", "せっかくのレヴエルトなのに傷つけちまったぜ。"], ["s_rev2", "修理代は北極に請求してくれ。"], ["s_rev3", "修理代で船が買えそうだ。"]], "turbo": [["s_turbo1", "やっべぇ、加速がとまんねぇ！"], ["s_turbo2", "止まれねえ、止まれねえ！"]], "revIn": [["s_revin1", "V12か。トナカイ1000頭分だな。"], ["s_revin2", "今年の自分へのプレゼントだ。"], ["s_revin3", "こいつが俺の新しいルドルフだ。"]], "turboRun": [["s_turbo3", "これなら間に合う。全部間に合う。"]], "revCop": [["s_revcop1", "パトカーじゃ追いつけねえよ。"], ["s_revcop2", "悪いな、こっちはV12だ。"]], "revOut": [["s_revout1", "いい車だった。返す気はねえが。"]], "revBoom": [["s_revboom1", "俺のランボが…"]], "vest": [["s_vest1", "くそっ、防弾チョッキのベルトが閉まらねぇ。"]], "revSee": [["s_revsee1", "ウッヒョー、レヴエルトみっけ！"]], "copNear": [["s_copnear1", "チッ…サツが来た。"]], "fix": [["s_fix1", "まるで新車だぜ。"], ["s_fix2", "ピッカピカだ。"], ["s_fix3", "修理代払わなくて済みそうだ。"]], "bye": [["s_bye1", "あばよ、サツども！"]], "sleighIn": [["s_sleigh1", "俺のソリはな、V12を積んでんだ。"]]};
+const SANTA2 = {"rpg": [["s_rpg1", "今夜は打ち上げ花火だぜ。"], ["s_rpg2", "派手にいくか。"], ["s_rpg4", "特大のクリスマスクラッカーだ。"]], "gun": [["s_gun3", "これは悪い子用だ。"], ["s_gun4", "これは配らねえ。俺のだ。"], ["s_gun5", "弾丸も入ってる。気が利くな。"]], "hitCop": [["s_hitCop1", "邪魔だ、邪魔だ、邪魔だ！"], ["s_hitCop2", "どけ、配達中だ！"], ["s_hitCop3", "道をあけろ！"], ["s_hitCop4", "妨害してるのはそっちだ！"]], "hitCar": [["s_hitCar1", "悪いな、急いでる。"], ["s_hitCar2", "前見て走れ！"], ["s_hitCar3", "ウインカーぐらい出せ。"], ["s_hitCar4", "ソリなら飛び越えてた。"], ["s_hitCar6", "スタッドレス履いてねえのか。"], ["s_hitCar7", "これは煽り運転じゃねぇ。急いでるだけだ。"]], "steal": [["s_steal1", "暖房は効くのか、これ。"], ["s_steal5", "ガソリンは入ってるな。よし。"], ["s_steal6", "シートが冷てえ。"], ["s_steal7", "ノーマルタイヤかよ。雪だぞ。"], ["s_steal8", "クリスマスソングは切れ。聞き飽きた。"]], "done": [["s_done1", "あと何軒だ。"], ["s_done3", "いい子にしてたな。たぶん。"], ["s_done4", "配達完了！次！"], ["s_done5", "靴下ぐらい吊っとけ。"], ["s_done7", "メリークリスマス。寝てろ。"], ["s_done9", "よし、入った。"], ["s_done10", "受け取れ。"], ["s_done11", "星5レビュー、頼んだぞ"], ["s_done12", "置き配でいいよな"], ["s_done13", "再配達はしねえぞ"], ["s_done14", "ホールインワン！！"]], "cops": [["s_cops1", "サイレンがうるせえな。"], ["s_cops3", "星が増えたか。ツリーにでも飾っとけ。"], ["s_cops4", "また増えやがった。"], ["s_cops5", "追ってくるな、トナカイじゃあるまいし。"], ["s_cops6", "お巡りさんも悪い子か？"]], "shot": [["s_shot3", "撃つな、中身が割れる！"], ["s_list3", "痛！こいつもリストに追加してやろうか？"], ["s_shot4", "サンタを撃つ子は、悪い子だ。"]], "kill": [["s_kill1", "悪い子リスト、1人減った。"], ["s_kill3", "来年のプレゼントは無しだ。"], ["s_kill5", "いい子にしてりゃよかったんだ。"], ["s_kill6", "サンタは全部見てるんだよ。"], ["s_kill7", "クリスマス休戦は無しだ。"], ["s_kill8", "メリークリスマス。永遠にな。"], ["s_kill9", "悪い子、1人減った。"], ["s_kill10", "来年はいい子に生まれてこいよ。"], ["s_kill11", "死体は袋に入れて持って帰るか…"]], "boom": [["s_boom1", "メリークリスマス！"], ["s_boom3", "冬の花火もいいもんだ。"], ["s_boom4", "片付けは警察に任せる。"]], "high": [["s_high1", "いい眺めだ。"], ["s_high2", "高えな。ソリが恋しい。"]], "cache": [["s_cache1", "誰の忘れ物だ？もらっとく。"], ["s_cache2", "屋根の上に荷物か。助かる。"]], "medkit": [["s_medkit1", "生き返るぜ。"], ["s_medkit2", "絆創膏で十分だ。"], ["s_medkit3", "まだやれる。"]], "roof": [["s_roof1", "えっと、ここの家は何だっけな？"], ["s_list2", "この子はリストに載ってるかな？"]], "w_smg": [["s_wsmg1", "ウージーか。毎分600発。プレゼントより速く配れるぜ"]], "pump": [["s_pump1", "派手なイルミネーションだ"]], "fast": [["s_fast1", "トナカイより速ぇぜ"]], "ad": [["s_ad1", "システムアイ？なんか聞いたことある名前の会社だな"]], "start": [["s_start1", "20軒だ。夜明けまでに片付ける。"], ["s_start2", "さあ、仕事だ。"], ["s_start4", "こんな時間にUber走ってねぇしなぁ"]], "half": [["s_half1", "半分だ。悪くねえ。"], ["s_half2", "あと10軒。"]], "almost": [["s_almost1", "あと少しだ。"], ["s_almost2", "もうひと息だ。"]], "morning": [["s_morning1", "朝か。終わったな。"], ["s_morning2", "コーヒーが飲みてえ。"], ["s_morning3", "帰りはどうするかな。"], ["s_morning5", "静かな朝だ。"], ["s_morning6", "来年はもっと早く出る。"]], "copBoom": [["s_hitCop5", "パトカーってのは脆いな。"]], "jack": [["s_steal3", "クリスマスだ、譲り合え。"]], "killNear": [["s_shot1", "赤い服でよかった。血が目立たねえ。"]], "ranOver": [["s_ran1", "歩きスマホしてんじゃねぇよ。"], ["s_ran2", "車は急に止まれねえんだよ。"], ["s_ran3", "轢いたのは車だ。俺じゃねえ。"]], "hunt": [["s_list1", "悪い子はどこかな？"], ["s_hunt2", "隠れても無駄だぞ。サンタには分かる。"], ["s_hunt3", "出ておいで。プレゼントがあるぞ。"], ["s_hunt4", "いい子は寝てる時間だ。起きてるのは誰だ？"], ["s_hunt5", "悪い子の匂いがするな。"], ["s_hunt6", "悪い子にはお仕置きしないとな。"]], "found": [["s_found1", "悪い子みぃっけ！"], ["s_found2", "みーつけた。"], ["s_found3", "おっと、リストで見た顔だな。"], ["s_found4", "お前、去年も載ってたな。"], ["s_found5", "目が合ったな。悪い子だ。"]], "flee": [["s_flee1", "逃げる子は悪い子だ。"], ["s_flee2", "逃げるな。プレゼントだぞ。"], ["s_flee3", "走っても無駄だ。住所は知ってる。"]], "rev": [["s_rev1", "せっかくのレヴエルトなのに傷つけちまったぜ。"], ["s_rev2", "修理代は北極に請求してくれ。"], ["s_rev3", "修理代で船が買えそうだ。"]], "turbo": [["s_turbo1", "やっべぇ、加速がとまんねぇ！"], ["s_turbo2", "止まれねえ、止まれねえ！"]], "revIn": [["s_revin1", "V12か。トナカイ1000頭分だな。"], ["s_revin2", "今年の自分へのプレゼントだ。"], ["s_revin3", "こいつが俺の新しいルドルフだ。"]], "turboRun": [["s_turbo3", "これなら間に合う。全部間に合う。"]], "revCop": [["s_revcop1", "パトカーじゃ追いつけねえよ。"], ["s_revcop2", "悪いな、こっちはV12だ。"]], "revOut": [["s_revout1", "いい車だった。返す気はねえが。"]], "revBoom": [["s_revboom1", "俺のランボが…"]], "vest": [["s_vest1", "くそっ、防弾チョッキのベルトが閉まらねぇ。"]], "revSee": [["s_revsee1", "ウッヒョー、レヴエルトみっけ！"]], "copNear": [["s_copnear1", "チッ…サツが来た。"]], "fix": [["s_fix1", "まるで新車だぜ。"], ["s_fix2", "ピッカピカだ。"], ["s_fix3", "修理代払わなくて済みそうだ。"]], "bye": [["s_bye1", "あばよ、サツども！"]], "sleighIn": [["s_sleigh1", "俺のソリはな、V12を積んでんだ。"]]};
 let santaQuiet = 0, gruntQuiet = 0;
 // one of the later lines for the moment: each is heard once a night; `force` says it whatever else is going on
 function santaLine(kind, chance = 1, force = false) {
@@ -2387,6 +2387,29 @@ function heliFly(c, dt, thr, steer) {
   c.mesh.position.set(c.x, c.alt, c.z); c.mesh.rotation.y = c.h;
   if (on && c.landing && c.alt < 0.4) { c.landing = false; use(); }      // touched down: he climbs out
 }
+// ---------- sliding tyres: black marks on the road, smoke off the rear wheels, and (for his own car) the howl ----------
+const SKID_N = 1400, skidPos = new Float32Array(SKID_N * 18), skidGeo = new THREE.BufferGeometry();
+skidGeo.setAttribute('position', new THREE.BufferAttribute(skidPos, 3));
+const skidMesh = new THREE.Mesh(skidGeo, new THREE.MeshBasicMaterial({ color: 0x08080a, transparent: true, opacity: 0.55, depthWrite: false, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }));
+skidMesh.frustumCulled = false; skidMesh.renderOrder = 1; scene.add(skidMesh);
+let skidI = 0, skidAmt = 0;
+function skidQuad(a, b) {
+  const dx = b.x - a.x, dz = b.z - a.z, l = Math.hypot(dx, dz) || 1, nx = -dz / l * 0.14, nz = dx / l * 0.14, o = (skidI++ % SKID_N) * 18;
+  const v = [a.x - nx, a.z - nz, a.x + nx, a.z + nz, b.x + nx, b.z + nz, a.x - nx, a.z - nz, b.x + nx, b.z + nz, b.x - nx, b.z - nz];
+  for (let k = 0; k < 6; k++) { skidPos[o + k * 3] = v[k * 2]; skidPos[o + k * 3 + 1] = 0.04; skidPos[o + k * 3 + 2] = v[k * 2 + 1]; }
+  skidGeo.attributes.position.needsUpdate = true;
+}
+function skidClear() { skidPos.fill(0); skidGeo.attributes.position.needsUpdate = true; }
+function skidTick(c, dt, vf, vl, thr) {
+  const on = !(c.y > 0.05) && !c.tank && !c.wreck && (Math.abs(vl) > 7.5 || (thr < 0 && vf > 13));      // the tail well out, or the brakes locked at speed
+  if (!on) { c.skid = null; return; }
+  const road = isRoad(c.x, c.z), L = carPoint(c, -0.82, -1.45), R = carPoint(c, 0.82, -1.45);
+  if (Math.random() < dt * 45) { const q = Math.random() < 0.5 ? L : R; if (road) puff(q.x, 0.3, q.z, 0.82, 0.82, 0.85, 1.5, 1.2); else puff(q.x, 0.35, q.z, 1, 1, 1, 2.4, 0.6); }      // rubber smoke on tarmac, a spray of snow off it
+  if (!road) { c.skid = null; return; }
+  if (c === player.car) skidAmt = 1;
+  if (!c.skid) { c.skid = [L, R]; return; }
+  if (Math.hypot(L.x - c.skid[0].x, L.z - c.skid[0].z) > 0.4) { skidQuad(c.skid[0], L); skidQuad(c.skid[1], R); c.skid = [L, R]; }
+}
 function updateCar(c, dt, thr, steer) {
   if (c.heli) { heliFly(c, dt, thr, steer); return; }
   const fx = Math.sin(c.h), fz = Math.cos(c.h), lx = Math.cos(c.h), lz = -Math.sin(c.h);
@@ -2427,6 +2450,7 @@ function updateCar(c, dt, thr, steer) {
   if (c.sport) c.lift += ((isRoad(c.x, c.z) ? 0.07 : 0.235) - c.lift) * Math.min(1, dt * 12);      // so low that the kerb-high yards and pavements would swallow its wheels
   c.mesh.position.set(c.x, (c.lift || 0) + (c.y || 0), c.z);
   c.mesh.rotation.y = c.h;
+  skidTick(c, dt, vf, vl, thr);
   if (!c.wreck && RAMP) c.body.rotation.x = c.wasRamp ? -0.45 * Math.sign(Math.cos(c.h - RAMP.head)) : c.y > 0.05 && c.y !== DECK.y ? clamp(-(c.vy || 0) * 0.02, -0.4, 0.4) : 0;
   for (const w of c.wheels) {
     w.rotation.x += (vf * dt) / (0.46 * CAR_S);
@@ -4165,7 +4189,7 @@ function clearWeapons() {
   for (const o of [...pickups.map((p) => p.g), ...tracers.map((p) => p.m), ...rockets.map((p) => p.m), ...bursts.map((p) => p.pts)]) scene.remove(o);
   pickups.length = tracers.length = rockets.length = bursts.length = 0;
   for (const sh of logoShows) { scene.remove(sh.trail); if (sh.pts) scene.remove(sh.pts); }
-  logoShows.length = 0; usedCheats.clear(); revInSaid = false;
+  logoShows.length = 0; usedCheats.clear(); revInSaid = false; skidClear();
   player.weapon = null; player.arsenal = [];
   setScope(false); if (sniperBox) { sniperBox.taken = false; sniperBox.g.visible = true; }
   for (let i = 0; i < PICKUP_N; i++) makePickup();
@@ -4797,6 +4821,7 @@ function update(dt) {
   bulbMats[tw].color.setScalar(1.7); bulbMats[1 - tw].color.setScalar(0.7);
 
   // engine sound
+  if (skidGain) { const k = skidAmt > 0 && player.car && game.mode === 'play' ? 0.32 : 0; skidGain.gain.value += (k - skidGain.gain.value) * Math.min(1, dt * (k ? 16 : 8)); skidAmt = 0; }      // tyres howling: only while they are actually sliding on tarmac
   if (engGain) {
     const on = playing && player.car;
     engGain.gain.value += ((on ? 0.5 : 0) - engGain.gain.value) * Math.min(1, dt * 8);
@@ -4965,4 +4990,4 @@ requestAnimationFrame(frame);
 // for debugging in the console
 $('start').disabled = false;
 $('start').textContent = 'START';
-window.__g = { explode, tier: () => tier, setTier, caches, scope, setScope, sniperBox: () => sniperBox, logoReset: () => { logoAt = -1e9; }, stunt: () => ({ RAMP, DECK }), key: (v) => (v === undefined ? hasKey : (hasKey = v)), adHold: () => adHold, CHEATS, runCheat, churchDoor: () => churchDoor, qrSpot: () => qrSpot, CLIPS_ELK, MAX_DAMAGE, chickenSpot: () => chickenSpot, lineCh, screams, adSpots, camera, usedLines, vox, santaLine, santaSays, santaSound, santaCh, grunt, chat, hitCry, peds, amb, VOX, cry, mutter, freeRoam, missionDone, delivered, openMenu, roofs, pumps, caches, colliders, makeFigure, figures, santa, STOUT_POSE, album, snapPhoto, startPhoto, startDawn, hurt, busted, gunModel, makeCar, held, medkits, MODELS, rockets, draw, isFancy: () => fancy, peds, addDamage, pickups, tracers, WEAPONS, game, player, cars, houses, victims, police, keys, use, throwPresent, start, update, renderer, scene, camera };
+window.__g = { explode, skid: () => ({ n: skidI, amt: skidAmt, gain: skidGain && skidGain.gain.value }), tier: () => tier, setTier, caches, scope, setScope, sniperBox: () => sniperBox, logoReset: () => { logoAt = -1e9; }, stunt: () => ({ RAMP, DECK }), key: (v) => (v === undefined ? hasKey : (hasKey = v)), adHold: () => adHold, CHEATS, runCheat, churchDoor: () => churchDoor, qrSpot: () => qrSpot, CLIPS_ELK, MAX_DAMAGE, chickenSpot: () => chickenSpot, lineCh, screams, adSpots, camera, usedLines, vox, santaLine, santaSays, santaSound, santaCh, grunt, chat, hitCry, peds, amb, VOX, cry, mutter, freeRoam, missionDone, delivered, openMenu, roofs, pumps, caches, colliders, makeFigure, figures, santa, STOUT_POSE, album, snapPhoto, startPhoto, startDawn, hurt, busted, gunModel, makeCar, held, medkits, MODELS, rockets, draw, isFancy: () => fancy, peds, addDamage, pickups, tracers, WEAPONS, game, player, cars, houses, victims, police, keys, use, throwPresent, start, update, renderer, scene, camera };

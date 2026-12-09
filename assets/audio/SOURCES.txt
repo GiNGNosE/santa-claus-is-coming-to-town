@@ -33,3 +33,5 @@ radio_song4.mp3 "No Milk No Cookies": made by the game's author with Google Lyri
 
 Sports car engine (engine_v12.mp3): cut from "Lamborghini Aventador SVJ - engine and exhaust sound" by ePic eXhaust (YouTube), CC BY 3.0, via Wikimedia Commons - https://commons.wikimedia.org/wiki/File:Lamborghini_Aventador_SVJ_-_engine_and_exhaust_sound_(YouTube_zqv9zLtHsUM).opus (a 2.2 s stretch made into a loop)
 radio_song5-9.mp3, radio_rap1-3.mp3: made by the game's author with Google Lyria.
+
+Tyre squeal (skid.mp3): synthesised by the game author (sine tones and filtered noise), no outside source.
