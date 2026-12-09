@@ -3543,7 +3543,7 @@ function cheatSleigh() {
   return true;
 }
 const SLEIGH_FACE = -Math.PI / 2, SLEIGH_SEAT = 0.45;                // which way the sleigh model points
-const SECRET = [['', 'ソリで空を飛ぶ', cheatSleigh, 3725513893, 8], ['', 'SYSTEMI CO., LTD.', cheatLogo, 3960193857, 7, true]];      // not on the board in the church: the code on its back wall leads here
+const SECRET = [['', 'ソリで空を飛ぶ', cheatSleigh, 3725513893, 8, true], ['', 'SYSTEMI CO., LTD.', cheatLogo, 3960193857, 7, true]];      // not on the board in the church: the code on its back wall leads here
 // the company's name typed in: a rocket goes up beyond the houses and opens into its logo, as wide as the town, with ordinary bursts all round it
 const logoShows = [], usedCheats = new Set();
 let revInSaid = false;
