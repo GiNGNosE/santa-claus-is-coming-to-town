@@ -3639,7 +3639,7 @@ function updateLogoShows(dt) {
   }
 }
 function runCheat(c) {
-  if (game.mode !== 'play' || !(hasKey || c[5]) || usedCheats.has(c[2])) return;
+  if (game.mode !== 'play' || !(hasKey || c[5] || game.free) || usedCheats.has(c[2])) return;      // past CONTINUE the codes work for anybody, key or no key
   if (!c[2]()) return;
   if (c[2] === cheatSleigh) santaLine('uber', 1, true);
   if (c[2] !== cheatLogo && c[2] !== cheatAmmo) usedCheats.add(c[2]);      // each of the others is good for one vehicle a night      // the codes mean nothing to anybody who has not been inside the church (the company's name needs no key)
@@ -3726,7 +3726,7 @@ function tankFire(dt) {
 // ---------- the church: step up to its door and you are inside, where somebody has scratched the cheats behind the altar ----------
 let churchArmed = true, hasKey = false, keyMesh = null, keyBeam = null;
 try { hasKey = !!localStorage.getItem('santaKey'); } catch (e) {}
-// the key to the church: it hangs over the school roof once the night's deliveries are done, out of reach of anybody on foot, and whoever lands a car up there keeps it for good
+// the key to the church: it hangs over the school roof, out of reach of anybody on foot, and whoever lands a car up there keeps it for good
 function churchKey(dt) {
   if (!DECK) return;
   if (!keyMesh) {
@@ -3737,7 +3737,7 @@ function churchKey(dt) {
     keyBeam = mesh(scene, CYL, new THREE.MeshBasicMaterial({ color: 0xffa200, transparent: true, opacity: 0.6, depthWrite: false, fog: false, toneMapped: false }), 0, 0, 0);      // a column of light over it, to be seen from the street
     keyBeam.scale.set(1.5, 34, 1.5); keyBeam.renderOrder = 2;
   }
-  const shown = !hasKey && (game.free || game.won) && game.mode === 'play';
+  const shown = !hasKey && game.mode === 'play';      // there from the start of the night: a locked church with no key anywhere made no sense
   keyMesh.visible = keyBeam.visible = shown;
   if (!shown) return;
   const kx = DECK.x, kz = DECK.z;
