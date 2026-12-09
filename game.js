@@ -2280,7 +2280,10 @@ function chat(q) {
     if (len) { voiceUntil = ac.currentTime + len + 0.3; toast('「' + l[1] + '」', 'say'); }
     return;
   }
-  const n = draw1(fem ? 'pf' : 'pm', (fem ? PED_F : PED_M).length);
+  const bagK = fem ? 'pf' : 'pm', held = [], running = !player.car && !player.roof && keys.up;
+  let n;
+  while ((n = draw1(bagK, (fem ? PED_F : PED_M).length)) && fem && (n === 12 || n === 22) && !running) held.push(n);      // "Santa is running!" only while he is: otherwise it goes back in the bag for later
+  if (held.length) bags[bagK].unshift(...held);
   if (!n) return;                         // everything has been said already tonight
   toast('「' + (fem ? PED_F : PED_M)[n - 1] + '」', 'say');
   const buf = SND['voice/' + (fem ? 'pf' : 'pm') + n + v.tag], ans = (fem ? REPLY_F : REPLY_M)[n - 1];
