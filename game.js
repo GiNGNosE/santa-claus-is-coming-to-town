@@ -15,7 +15,7 @@ const HALF = (N * PITCH + ROAD) / 2;          // half size of the town
 const START_TIME = 80, THROW_RANGE = 24;
 const GOAL = 20;                       // the mission: this many presents before dawn
 // what the player has chosen in the settings (kept between visits)
-const SET = { master: 0.8, music: 0.7, voice: 1, sfx: 0.8, subs: true, cops: false };      // cops: whether the police still come after the last present (off unless switched on in the menu)
+const SET = { master: 0.8, music: 0.7, voice: 1, sfx: 0.8, subs: true, cops: false, lite: false };      // cops: whether the police still come after the last present (off unless switched on in the menu)
 try { Object.assign(SET, JSON.parse(localStorage.getItem('santaSet') || '{}')); } catch (e) {}
 const mix = {};                        // the mixing desk: sfx, voice and radio each through their own fader, then the master
 const rand = (a, b) => a + Math.random() * (b - a);
@@ -1051,16 +1051,23 @@ for (let k = 0; k <= N; k++) for (let i = 0; i < N; i++) {
   if (Math.random() < 0.6 && !shutAt(c, b)) { pole(c - e, b, 6.6); pole(c + e, b, 6.6); lightString(c - e, 6.5, b, c + e, 6.5, b, 18, 1.3, BULB_COLORS); }
 }
 
-// merge the static scenery: one mesh per material instead of thousands
+// merge the static scenery: one mesh per material and square of town instead of thousands
 {
+  const CHUNK = 92;
   town.updateMatrixWorld(true);
   const by = new Map();
   town.traverse((o) => {
     if (!o.isMesh) return;
-    if (!by.has(o.material)) by.set(o.material, []);
-    by.get(o.material).push(o.geometry.clone().applyMatrix4(o.matrixWorld));
+    const ge = o.geometry.clone().applyMatrix4(o.matrixWorld);
+    ge.computeBoundingBox();
+    const bb = ge.boundingBox, big = bb.max.x - bb.min.x > CHUNK * 1.5 || bb.max.z - bb.min.z > CHUNK * 1.5;      // the town is cut into squares; anything that spans several stays whole
+    const key = big ? 'all' : Math.floor((bb.min.x + bb.max.x) / 2 / CHUNK) + ',' + Math.floor((bb.min.z + bb.max.z) / 2 / CHUNK);
+    if (!by.has(o.material)) by.set(o.material, new Map());
+    const cells = by.get(o.material);
+    if (!cells.has(key)) cells.set(key, []);
+    cells.get(key).push(ge);
   });
-  for (const [m, gs] of by) {
+  for (const [m, cells] of by) for (const gs of cells.values()) {
     const geo = mergeGeometries(gs);
     if (m.map === TEX.asphalt) {       // tarmac is textured in world space so it does not stretch along the road
       const pos = geo.attributes.position, uv = geo.attributes.uv;
@@ -2853,7 +2860,7 @@ function openMenu() {
   if (introOpen() || game.mode === 'dawn') return;
   game.paused = game.mode === 'play';
   for (const k of ['master', 'music', 'voice', 'sfx']) $('set_' + k).value = Math.round(SET[k] * 100);
-  $('set_subs').checked = SET.subs; $('set_police').checked = SET.cops;
+  $('set_subs').checked = SET.subs; $('set_police').checked = SET.cops; $('set_lite').checked = SET.lite || tier >= 3;
   $('menu').classList.toggle('ingame', game.mode === 'play'); $('menu').classList.toggle('free', !!game.free && game.mode === 'play');
   $('menu').classList.remove('hidden');
   if (game.paused && ac) ac.suspend();
@@ -2875,6 +2882,7 @@ function toTitle() {
 }
 for (const k of ['master', 'music', 'voice', 'sfx']) $('set_' + k).addEventListener('input', (e) => { SET[k] = e.target.value / 100; applySet(); });
 $('set_subs').addEventListener('change', (e) => { SET.subs = e.target.checked; applySet(); });
+$('set_lite').addEventListener('change', (e) => { SET.lite = e.target.checked; applySet(); slowFor = 0; setTier(SET.lite ? 3 : MOBILE ? 3 : 0); });
 $('set_police').addEventListener('change', (e) => { SET.cops = e.target.checked; applySet(); if (!SET.cops && (game.free || game.won)) sendPoliceHome(); });
 function sendPoliceHome() {           // the morning after, with the police switched off: everything of theirs leaves the streets
   game.crime = 0; game.lastLevel = 0;
@@ -4834,15 +4842,46 @@ const composer = new EffectComposer(renderer, new THREE.WebGLRenderTarget(innerW
 composer.addPass(new RenderPass(scene, camera));
 composer.addPass(new UnrealBloomPass(new THREE.Vector2(innerWidth, innerHeight), 0.38, 0.5, 1.0));
 composer.addPass(new OutputPass());
-let fancy = !MOBILE, slowFor = 0;
-if (MOBILE) moonLight.castShadow = false;
+// how much the picture costs, in steps: 0 everything; 1 fewer pixels; 2 no shadows; 3 no bloom; 4 fewer pixels still.
+// It starts at the top (phones at 3) and steps down by itself when the frames come slowly; the menu's light mode starts it at 3.
+let tier = MOBILE || SET.lite ? 3 : 0, fancy = tier < 3, slowFor = 0;
+function setTier(n) {
+  tier = clamp(n, 0, 4); fancy = tier < 3;
+  moonLight.castShadow = tier < 2 && !MOBILE;
+  let base = Math.min(devicePixelRatio, MOBILE ? 1.5 : 2);
+  if (innerWidth * innerHeight * base * base > 4.2e6) base = Math.max(1, Math.sqrt(4.2e6 / (innerWidth * innerHeight)));      // a very large window is not drawn at twice its size
+  const r = [base, Math.min(base, 1.25), 1, MOBILE ? base : 1, MOBILE ? 1 : 0.8][tier];
+  if (renderer.getPixelRatio() !== r) renderer.setPixelRatio(r);
+  renderer.setSize(innerWidth, innerHeight, false);
+  composer.setPixelRatio(r);
+  composer.setSize(innerWidth, innerHeight);
+}
 function draw() {
   if (fancy) composer.render(); else renderer.render(scene, camera);
+  cullTick();
+}
+// people and animals are drawn with their bones, and those were always drawn, wherever the camera looked. Each gets a generous sphere round it
+// (measured once, in the pose it has then), so the ones behind the camera or out of the shadow box are skipped like everything else.
+let cullAt = 0;
+function cullTick() {
+  if (performance.now() < cullAt) return;
+  cullAt = performance.now() + 1500;
+  let n = 0;
+  scene.traverse((o) => {
+    if (!o.isSkinnedMesh || o.frustumCulled || n >= 8) return;
+    let shown = true; for (let q = o; q; q = q.parent) if (!q.visible) { shown = false; break; }
+    if (!shown) return;                // measured when it is on stage, never in a pose it does not have yet
+    n++;
+    o.skeleton.update(); o.computeBoundingSphere();
+    const bs = o.boundingSphere;
+    if (!bs || !(bs.radius > 1e-6) || !isFinite(bs.radius)) { o.boundingSphere = null; return; }
+    bs.radius *= 2.2;
+    o.frustumCulled = true;
+  });
+  if (n >= 8) cullAt = 0;              // more waiting: go on next frame
 }
 function resize() {
-  renderer.setSize(innerWidth, innerHeight, false);
-  composer.setPixelRatio(renderer.getPixelRatio());
-  composer.setSize(innerWidth, innerHeight);
+  setTier(tier);
   camera.aspect = innerWidth / innerHeight;
   camera.updateProjectionMatrix();
 }
@@ -4873,8 +4912,8 @@ function frame(now) {
   last = now;
   const raw = (now - last0) / 1000;
   last0 = now;
-  if (raw < 0.2) slowFor = raw > 0.034 ? slowFor + raw : Math.max(0, slowFor - raw);
-  if (fancy && slowFor > 3) { fancy = false; moonLight.castShadow = false; renderer.setPixelRatio(1); resize(); }
+  if (raw < 0.2 && game.mode === 'play' && !game.paused) slowFor = raw > 0.026 ? slowFor + raw : Math.max(Math.min(slowFor, 0), slowFor - raw);
+  if (slowFor > 2 && tier < 4) { setTier(tier + 1); slowFor = -1.5; }      // two seconds' worth of slow frames: one step down, then a moment to see whether that was enough
   game.realDt = dt;
   if (!window.__pause && !game.paused && !(MOBILE && innerHeight > innerWidth && game.mode === 'play')) update(dt * slowScale(dt));      // debugging: freeze the world for a screenshot
   draw();
@@ -4885,4 +4924,4 @@ requestAnimationFrame(frame);
 // for debugging in the console
 $('start').disabled = false;
 $('start').textContent = 'START';
-window.__g = { explode, caches, scope, setScope, sniperBox: () => sniperBox, logoReset: () => { logoAt = -1e9; }, stunt: () => ({ RAMP, DECK }), key: (v) => (v === undefined ? hasKey : (hasKey = v)), adHold: () => adHold, CHEATS, runCheat, churchDoor: () => churchDoor, qrSpot: () => qrSpot, CLIPS_ELK, MAX_DAMAGE, chickenSpot: () => chickenSpot, lineCh, screams, adSpots, camera, usedLines, vox, santaLine, santaSays, santaSound, santaCh, grunt, chat, hitCry, peds, amb, VOX, cry, mutter, freeRoam, missionDone, delivered, openMenu, roofs, pumps, caches, colliders, makeFigure, figures, santa, STOUT_POSE, album, snapPhoto, startPhoto, startDawn, hurt, busted, gunModel, makeCar, held, medkits, MODELS, rockets, draw, isFancy: () => fancy, peds, addDamage, pickups, tracers, WEAPONS, game, player, cars, houses, victims, police, keys, use, throwPresent, start, update, renderer, scene, camera };
+window.__g = { explode, tier: () => tier, setTier, caches, scope, setScope, sniperBox: () => sniperBox, logoReset: () => { logoAt = -1e9; }, stunt: () => ({ RAMP, DECK }), key: (v) => (v === undefined ? hasKey : (hasKey = v)), adHold: () => adHold, CHEATS, runCheat, churchDoor: () => churchDoor, qrSpot: () => qrSpot, CLIPS_ELK, MAX_DAMAGE, chickenSpot: () => chickenSpot, lineCh, screams, adSpots, camera, usedLines, vox, santaLine, santaSays, santaSound, santaCh, grunt, chat, hitCry, peds, amb, VOX, cry, mutter, freeRoam, missionDone, delivered, openMenu, roofs, pumps, caches, colliders, makeFigure, figures, santa, STOUT_POSE, album, snapPhoto, startPhoto, startDawn, hurt, busted, gunModel, makeCar, held, medkits, MODELS, rockets, draw, isFancy: () => fancy, peds, addDamage, pickups, tracers, WEAPONS, game, player, cars, houses, victims, police, keys, use, throwPresent, start, update, renderer, scene, camera };
