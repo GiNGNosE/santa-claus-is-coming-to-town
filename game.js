@@ -2145,6 +2145,7 @@ function convo() {
     const [n, ga, ta, textA, gb, tb, textB] = convoBag[i];
     const A = near.find((q) => !!q.fig.userData.female === (ga === 'f')), B = A && near.find((q) => q !== A && !!q.fig.userData.female === (gb === 'f') && Math.hypot(q.x - A.x, q.z - A.z) < 18);
     if (!B) continue;
+    if (/爆走/.test(textA) && !(!player.car && !player.roof && keys.up)) continue;      // "he is tearing along": only while he is, on foot
     convoBag.splice(i, 1);
     convoNext = game.clock + rand(11, 18); nextChat = game.clock + 5;
     const lenA = pedLine(A, 'v' + n + 'a', textA, ta);
