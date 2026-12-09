@@ -3724,22 +3724,25 @@ function tankFire(dt) {
   play('cannon', 1, 0.8); game.shake = Math.max(game.shake, 0.35); game.crime += 1;
 }
 // ---------- the church: step up to its door and you are inside, where somebody has scratched the cheats behind the altar ----------
-let churchArmed = true, hasKey = false, keyMesh = null;
+let churchArmed = true, hasKey = false, keyMesh = null, keyBeam = null;
 try { hasKey = !!localStorage.getItem('santaKey'); } catch (e) {}
 // the key to the church: it hangs over the school roof once the night's deliveries are done, out of reach of anybody on foot, and whoever lands a car up there keeps it for good
 function churchKey(dt) {
   if (!DECK) return;
   if (!keyMesh) {
-    keyMesh = new THREE.Group(); const gold = glow(0xffd24a);
+    keyMesh = new THREE.Group(); const gold = new THREE.MeshBasicMaterial({ color: 0xff9400, fog: false, toneMapped: false });      // its own gold: the morning haze and the bright sky must not wash it out
     mesh(keyMesh, CYL, gold, 0, 0.5, 0).scale.set(0.34, 0.1, 0.34); keyMesh.children[0].rotation.x = Math.PI / 2;
     box(keyMesh, 0.12, 0.95, 0.1, gold, 0, -0.2, 0); box(keyMesh, 0.3, 0.12, 0.1, gold, 0.15, -0.5, 0); box(keyMesh, 0.22, 0.12, 0.1, gold, 0.11, -0.28, 0);
-    keyMesh.scale.setScalar(1.5); scene.add(keyMesh);
+    keyMesh.scale.setScalar(2.6); scene.add(keyMesh);
+    keyBeam = mesh(scene, CYL, new THREE.MeshBasicMaterial({ color: 0xffa200, transparent: true, opacity: 0.6, depthWrite: false, fog: false, toneMapped: false }), 0, 0, 0);      // a column of light over it, to be seen from the street
+    keyBeam.scale.set(1.5, 34, 1.5); keyBeam.renderOrder = 2;
   }
   const shown = !hasKey && (game.free || game.won) && game.mode === 'play';
-  keyMesh.visible = shown;
+  keyMesh.visible = keyBeam.visible = shown;
   if (!shown) return;
   const kx = DECK.x, kz = DECK.z;
-  keyMesh.position.set(kx, DECK.y + 3.2 + Math.sin(game.clock * 2) * 0.15, kz); keyMesh.rotation.y += dt * 2;
+  keyMesh.position.set(kx, DECK.y + 3.4 + Math.sin(game.clock * 2) * 0.15, kz); keyMesh.rotation.y += dt * 2;
+  keyBeam.position.set(kx, DECK.y + 17, kz); keyBeam.material.opacity = 0.55 + 0.15 * Math.sin(game.clock * 3);
   const c = player.car;
   if (c && !c.heli && c.y > DECK.y - 1 && Math.hypot(c.x - kx, c.z - kz) < 6) {
     hasKey = true; try { localStorage.setItem('santaKey', '1'); } catch (e) {}
