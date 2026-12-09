@@ -827,18 +827,30 @@ function carHeight(c, dt) {
   if (!RAMP || c.heli) return;
   const y0 = c.y || 0, ax = c.x - RAMP.x, az = c.z - RAMP.z, along = ax * RAMP.dx + az * RAMP.dz;
   const onRamp = Math.abs(ax * RAMP.dz - az * RAMP.dx) < RAMP.hw && along > 0 && along < RAMP.L, rampY = onRamp ? (along / RAMP.L) * RAMP.h : 0;
-  const overDeck = Math.abs(c.x - DECK.x) < DECK.w / 2 && Math.abs(c.z - DECK.z) < DECK.d / 2;
-  if (overDeck && y0 > 1 && y0 < DECK.y - 0.3) {                 // too low: it meets the school wall instead of the roof
-    c.z = DECK.z + DECK.d / 2 + 2.6; c.vx = 0; c.vz = 0; c.vy = Math.min(c.vy || 0, 0);
+  // whatever building is under it: lower than its roof, the car meets the wall; at roof height or above, the roof is the ground
+  let over = null, H = 0;
+  if (y0 > 1) for (const o of roofs) {
+    if (Math.abs(c.x - o.x) >= o.w / 2 + 0.6 || Math.abs(c.z - o.z) >= o.d / 2 + 0.6) continue;
+    const h = o.flat ?? o.eave;
+    if (h > H) { H = h; over = o; }
+  }
+  if (over && y0 < H - 0.3) {                                    // too low: it hits the wall and drops where it was
+    if (c.px !== undefined && (Math.abs(c.px - over.x) >= over.w / 2 + 0.6 || Math.abs(c.pz - over.z) >= over.d / 2 + 0.6)) { c.x = c.px; c.z = c.pz; }
+    else {                                                       // already inside it: out through the nearest wall
+      const ex = over.w / 2 + 2.6 - Math.abs(c.x - over.x), ez = over.d / 2 + 2.6 - Math.abs(c.z - over.z);
+      if (ex < ez) c.x += Math.sign(c.x - over.x || 1) * ex; else c.z += Math.sign(c.z - over.z || 1) * ez;
+    }
+    c.vx = 0; c.vz = 0; c.vy = Math.min(c.vy || 0, 0);
     addDamage(c, 3); if (c === player.car) { game.shake = Math.max(game.shake, 0.9); sfx.bump(); }
     return;
   }
+  c.px = c.x; c.pz = c.z; c.roofOn = over;
   let floor = 0;
   if (onRamp && y0 <= rampY + 0.8) floor = rampY;
-  if (overDeck && y0 >= DECK.y - 0.3) {
-    floor = DECK.y;
-    if (y0 > DECK.y + 0.05 && y0 < DECK.y + 5 && c.vy) {            // coming in over it: the wheels find the roof and the snow on it takes the speed off
-      c.y = DECK.y; c.vy = 0; c.vx *= 0.15; c.vz *= 0.15;
+  if (over) {
+    floor = H;
+    if (over === DECK.roof && y0 > H + 0.05 && y0 < H + 5 && c.vy) {      // coming in over the school roof: the wheels find it and the snow on it takes the speed off
+      c.y = H; c.vy = 0; c.vx *= 0.15; c.vz *= 0.15;
       if (c === player.car) { game.shake = Math.max(game.shake, 0.6); sfx.bump(); }
     }
   }
@@ -848,6 +860,7 @@ function carHeight(c, dt) {
     c.vy = (c.vy || 0) - 25 * dt; c.y = (c.y || 0) + c.vy * dt;
     if (c.y <= floor) {
       if (c.vy < -14) { addDamage(c, Math.min(2.5, (-c.vy - 10) / 6)); if (c === player.car) { game.shake = Math.max(game.shake, 0.7); sfx.bump(); } }
+      if (floor > 1) { c.vx *= 0.5; c.vz *= 0.5; }      // down on some other roof
       c.y = floor; c.vy = 0;
     }
   } else { c.y = floor; c.vy = 0; }
@@ -2586,12 +2599,12 @@ function nearestCar() {
 function use() {
   if (game.mode !== 'play' || player.anim || player.climb) return;
   if (player.roof) {                    // up on the deck he can get back into the car that brought him; on any other roof there is no car to get into
-    const c = DECK && player.roof === DECK.roof ? nearestCar() : null;
+    const c = player.y > 1 ? nearestCar() : null;
     if (c) { player.car = c; player.roof = null; player.y = 0; c.stolen = true; c.doorA = 0; sfx.doorShut(); }
     return;
   }
   if (player.car && player.car.heli && player.car.alt > 0.6) { player.car.landing = !player.car.landing; return; }      // in the air: E brings it down (or cancels the landing), and he gets out once it has touched down
-  if (player.car && player.car.y > 0.8 && player.car.y !== DECK.y) return;      // in the air: no getting out
+  if (player.car && player.car.y > 0.8 && (player.car.vy || !player.car.roofOn)) return;      // in the air: no getting out
   if (player.car) {
     const c = player.car;
     player.car = null;
@@ -2599,8 +2612,9 @@ function use() {
     const p = carPoint(c, -2.4, c.S.seatZ - 0.4);
     player.x = p.x; player.z = p.z; player.h = c.h;
     if (c.y > 0.8) {                    // on the school roof: he steps out onto it
-      player.x = clamp(p.x, DECK.x - DECK.w / 2 + 0.8, DECK.x + DECK.w / 2 - 0.8); player.z = clamp(p.z, DECK.z - DECK.d / 2 + 0.8, DECK.z + DECK.d / 2 - 0.8);
-      player.roof = DECK.roof; player.y = DECK.y; player.rx = player.x; player.rz = player.z;
+      const o = c.roofOn;                // whichever roof the car came down on
+      player.x = clamp(p.x, o.x - o.w / 2 + 0.8, o.x + o.w / 2 - 0.8); player.z = clamp(p.z, o.z - o.d / 2 + 0.8, o.z + o.d / 2 - 0.8);
+      player.roof = o; player.y = c.y; player.rx = player.x; player.rz = player.z;
     } else resolve(player, 0.5);
     c.doorA = DOOR_OPEN;
     sfx.doorOpen();
