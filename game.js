@@ -3677,6 +3677,7 @@ function cheatAmmo() {
     if (have) have.ammo = Math.max(have.ammo, WEAPONS[type].ammo); else player.arsenal.push({ type, ammo: WEAPONS[type].ammo, cd: 0 });
   }
   if (!player.weapon) player.weapon = player.arsenal[0];
+  game.infAmmo = true;                     // and from here to the end of the night nothing runs dry
   ringFx(player.x, player.y + 0.15, player.z, 0xffd45e, 6); play('pickup', 0.9); pop('weapon');
   return true;
 }
@@ -4123,7 +4124,7 @@ function shoot() {
     { const [snd, vol, rate] = GUN_SOUND[w.type]; play(snd, vol, rate * rand(0.96, 1.04)); }
     game.shake = Math.max(game.shake, W.pellets > 1 ? 0.25 : 0.07);
   }
-  if (--w.ammo <= 0) {                     // empty: drop it and take the next gun, if there is one
+  if (!game.infAmmo && --w.ammo <= 0) {                     // empty: drop it and take the next gun, if there is one
     player.arsenal.splice(player.arsenal.indexOf(w), 1);
     player.weapon = player.arsenal[0] || null;
     toast(player.weapon ? '弾切れ — ' + WEAPONS[player.weapon.type].name : '弾切れ', 'bad');
@@ -4202,7 +4203,7 @@ function clearWeapons() {
   for (const o of [...pickups.map((p) => p.g), ...tracers.map((p) => p.m), ...rockets.map((p) => p.m), ...bursts.map((p) => p.pts)]) scene.remove(o);
   pickups.length = tracers.length = rockets.length = bursts.length = 0;
   for (const sh of logoShows) { scene.remove(sh.trail); if (sh.pts) scene.remove(sh.pts); }
-  logoShows.length = 0; usedCheats.clear(); revInSaid = false; skidClear();
+  logoShows.length = 0; usedCheats.clear(); game.infAmmo = false; revInSaid = false; skidClear();
   player.weapon = null; player.arsenal = [];
   setScope(false); if (sniperBox) { sniperBox.taken = false; sniperBox.g.visible = true; }
   for (let i = 0; i < PICKUP_N; i++) makePickup();
@@ -4381,7 +4382,7 @@ function updateWeapons(dt, playing) {
   const w = player.weapon, el = $('weapon');
   el.style.display = w ? 'flex' : 'none';
   if (w && el.dataset.type !== w.type) { el.dataset.type = w.type; try { $('wicon').src = gunIcon(w.type); } catch (e) { console.warn('no gun picture:', e); } }
-  if (w) { $('wname').textContent = WEAPONS[w.type].name + (player.arsenal.length > 1 ? '  ' + (player.arsenal.indexOf(w) + 1) + '/' + player.arsenal.length : ''); $('wammo').textContent = w.ammo; }
+  if (w) { $('wname').textContent = WEAPONS[w.type].name + (player.arsenal.length > 1 ? '  ' + (player.arsenal.indexOf(w) + 1) + '/' + player.arsenal.length : ''); $('wammo').textContent = game.infAmmo ? '∞' : w.ammo; }
 }
 
 function hitPump(p, n) {
