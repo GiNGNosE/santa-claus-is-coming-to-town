@@ -4762,7 +4762,7 @@ function update(dt) {
     const on = playing && player.car;
     engGain.gain.value += ((on ? 0.5 : 0) - engGain.gain.value) * Math.min(1, dt * 8);
     if (engSrc) engSrc.playbackRate.value = 0.75 + speed / 26;          // revs follow the speed
-    if (eng12) { const v12 = !!(player.car && player.car.sport); engA.gain.value = v12 ? 0 : 1; eng12.gain.value = v12 ? 1.25 : 0; eng12Src.playbackRate.value = 0.8 + speed / 30; }
+    if (eng12) { const v12 = !!(player.car && (player.car.sport || player.car.sleigh));      // the sleigh, too, turns out to have twelve cylinders engA.gain.value = v12 ? 0 : 1; eng12.gain.value = v12 ? 1.25 : 0; eng12Src.playbackRate.value = 0.8 + speed / 30; }
     const tune = playing && !!player.car && station < STATIONS.length;      // radio on while Santa is in a car, unless he switched it off
     const hot = tune && wantedLevel() >= 2 && (police.some((c) => c.police && Math.hypot(c.x - player.x, c.z - player.z) < 55) || officers.some((o) => !o.dead && Math.hypot(o.x - player.x, o.z - player.z) < 40));      // the law close by: the radio drops back so the chase can be heard
     const duck = tune && !hot, kd = Math.min(1, dt * 3);
