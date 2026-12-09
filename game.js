@@ -4804,6 +4804,8 @@ function update(dt) {
       const gap = gapTo(game.target);
       if (player.roof) text = player.roof === game.target && nearChimney(player.roof) ? '<b>SPACE</b> 煙突にプレゼントを入れる' : '';
       else if (!player.car && gap <= 4) text = '<b>SPACE</b> 屋根に跳び乗る';
+      else if (player.car && player.car.sleigh && player.car.alt > 3) text = Math.hypot(player.car.x - game.target.chimney.x, player.car.z - game.target.chimney.z) <= 10 ? '<b>SPACE</b> 煙突にプレゼントを落とす' : '';      // from the sleigh it goes down from the air
+      else if (player.car && player.car.heli && player.car.alt > 3) text = '';
       else if (player.car && gap <= 14) text = '<b>E</b> 降りて壁へ';
       else if (!player.car && nearestCar()) text = nearestCar().stolen ? '<b>E</b> 車に乗る' : '<b>E</b> 車を奪う';
     }
