@@ -2463,7 +2463,7 @@ function carsCollide() {
 // what Santa says on his way to the door, before he opens it: the first car of the night always, after that now and then, never the same line twice
 const STEAL_LINES = ['ちょっと借りるぞ', '降りろ。配達だ', '悪いな、急ぎだ', 'サンタ特権だ', 'この車、徴用する', 'メリークリスマス。降りろ'];
 function stealLine(c) {
-  if (c.stolen) return 0;                 // already his: nothing to announce
+  if (c.stolen || c.sport) return 0;      // already his: nothing to announce. The Revuelto has its own line, said once
   const crew = !!c.driver;                // "get out" only makes sense with somebody inside
   let n = 0;
   if (once('q1') && Math.random() < 0.3) n = 1;                  // the first car of the night: always "ちょっと借りるぞ", whatever else is going on
@@ -2557,12 +2557,12 @@ function updateSteal(dt) {
     c.driver = null; c.yanking = false;
     sfx.thud(); game.shake = 0.25;
   }
-  if (hit(T.sit)) { sfx.doorShut(); play('start', 0.5); if (!c.driver && !c.occupied && Math.random() < 0.35 * CHATTY && !voiceBusy() && !santaTalking() && once('s7')) santaMust(7, '借りるぞ。返さんけど'); }      // only for a parked car: nobody is shouting over him
+  if (hit(T.sit)) { sfx.doorShut(); play('start', 0.5); if (!c.driver && !c.occupied && !c.stolen && !c.sport && Math.random() < 0.35 * CHATTY && !voiceBusy() && !santaTalking() && once('s7')) santaMust(7, '借りるぞ。返さんけど'); }      // only for a parked car: nobody is shouting over him
   if (t >= T.end) {
     c.doorA = 0;
     player.anim = null;
     player.car = c;
-    if (c.sport && !revInSaid && wantedLevel() < 2) { revInSaid = true; santaLine('revIn', 1, true); }      // only the first time he gets into it
+    if (c.sport && !revInSaid) { revInSaid = true; if (wantedLevel() < 2) santaLine('revIn', 1, true); }      // only the first time he gets into it
     if (c.sleigh) santaLine('sleighIn', 1, true);      // once a night: what is under the sleigh's bonnet
     if (c.sport && once('sportHint')) toast(document.body.classList.contains('mobile') ? 'ターボボタンで加速' : 'SHIFT でターボ', 'say');
     game.stolen++; game.crime++;
