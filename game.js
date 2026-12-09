@@ -4349,7 +4349,7 @@ function updateTown(dt) {
         ringFx(player.x, player.y + 0.15, player.z, w.color, 5);
         play('pickup', 0.9); pop('weapon'); toast(w.name, 'good');
         if (w.rocket) santaLine('rpg', 0.4); else santaSays('gun', 1);
-      } else { game.time += 8; toast('屋根の荷物　+8s', 'good'); sfx.chime(); santaLine('cache', 0.3); }
+      } else { game.time += 60; toast('屋根の荷物　+60s', 'good'); sfx.chime(); santaLine('cache', 0.3); }
       fireworks(c.x, c.g.position.y + 3, c.z);
     }
   }
