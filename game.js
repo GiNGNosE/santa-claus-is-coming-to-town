@@ -4824,13 +4824,13 @@ function update(dt) {
   if (skidGain) { const k = skidAmt > 0 && player.car && game.mode === 'play' ? 0.32 : 0; skidGain.gain.value += (k - skidGain.gain.value) * Math.min(1, dt * (k ? 16 : 8)); skidAmt = 0; }      // tyres howling: only while they are actually sliding on tarmac
   if (engGain) {
     const on = playing && player.car;
-    engGain.gain.value += ((on ? 0.5 : 0) - engGain.gain.value) * Math.min(1, dt * 8);
+    engGain.gain.value += ((on ? 0.3 : 0) - engGain.gain.value) * Math.min(1, dt * 8);
     if (engSrc) engSrc.playbackRate.value = 0.75 + speed / 26;          // revs follow the speed
     if (eng12) { const v12 = !!(player.car && (player.car.sport || player.car.sleigh)); engA.gain.value = v12 ? 0 : 1; eng12.gain.value = v12 ? 0.8 : 0; eng12Src.playbackRate.value = 0.8 + speed / 30; }
     const tune = playing && !!player.car && station < STATIONS.length;      // radio on while Santa is in a car, unless he switched it off
     const hot = tune && wantedLevel() >= 2 && (police.some((c) => c.police && Math.hypot(c.x - player.x, c.z - player.z) < 55) || officers.some((o) => !o.dead && Math.hypot(o.x - player.x, o.z - player.z) < 40));      // the law close by: the radio drops back so the chase can be heard
     const duck = tune && !hot, kd = Math.min(1, dt * 3);
-    mix.ped.gain.value += ((duck ? 0.4 : 1) - mix.ped.gain.value) * kd; mix.amb.gain.value += ((duck ? 0.3 : 1) - mix.amb.gain.value) * kd;
+    mix.ped.gain.value += ((duck ? 0.4 : 1) - mix.ped.gain.value) * kd; mix.amb.gain.value += ((duck ? 0.2 : 0.6) - mix.amb.gain.value) * kd;      // the town's hum sits under the radio and the talk
     if (tune && radio.paused) { if (!radio.src) radio.src = './assets/audio/' + RADIO[radioIx] + '.mp3'; radio.play().catch(() => {}); showRadio(); }
     else if (!tune && !radio.paused && radioGain.gain.value < 0.02) { radio.pause(); $('radio').classList.remove('on'); }
     radioGain.gain.value += ((tune ? (hot ? 0.2 : 0.9) : 0) - radioGain.gain.value) * Math.min(1, dt * 4);
