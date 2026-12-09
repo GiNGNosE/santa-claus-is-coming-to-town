@@ -3744,7 +3744,7 @@ function churchKey(dt) {
   keyMesh.position.set(kx, DECK.y + 3.4 + Math.sin(game.clock * 2) * 0.15, kz); keyMesh.rotation.y += dt * 2;
   keyBeam.position.set(kx, DECK.y + 17, kz); keyBeam.material.opacity = 0.55 + 0.15 * Math.sin(game.clock * 3);
   const c = player.car;
-  if (c && !c.heli && c.y > DECK.y - 1 && Math.hypot(c.x - kx, c.z - kz) < 6) {
+  if (c && (c.sleigh ? Math.hypot(c.x - kx, c.z - kz) < 9 : !c.heli && c.y > DECK.y - 1 && Math.hypot(c.x - kx, c.z - kz) < 6)) {      // off the ramp in a car, or passing over in the sleigh
     hasKey = true; try { localStorage.setItem('santaKey', '1'); } catch (e) {}
     play('pickup', 1); ringFx(kx, DECK.y + 0.1, kz, 0xffd24a, 6); game.shake = Math.max(game.shake, 0.3);
     toast('《教会の鍵を手に入れた》', 'say');
@@ -4070,18 +4070,19 @@ function shoot() {
   const lock = game.lock, base = lock ? Math.atan2(lock.x - player.x, lock.z - player.z) : mouse.down ? aimAngle() : player.h;
   const ox = player.x + Math.sin(base) * reach, oz = player.z + Math.cos(base) * reach, aim = lock ? Math.atan2(lock.x - ox, lock.z - oz) : base;
   const people = peds.concat(victims, officers).filter((o) => !o.dead);
+  const pc = player.car, oy = 1.35 + (pc ? (pc.alt || 0) + (pc.y || 0) + (pc.sleigh ? SLEIGH_SEAT : 0) : player.y || 0), high = oy > 3;      // the height the shot leaves from: the sleigh in the air, a roof, a car off a ramp
   game.aimH = aim;
   if (scope.on) scopeShot(W);
   else if (lock && lock.kind === 'heli' && !W.rocket) {          // shooting up at the helicopter: rounds go to it directly
     for (let n = 0; n < W.pellets; n++) {
       const hitIt = Math.random() < 0.75;
       const to = new THREE.Vector3(heli.x + (hitIt ? rand(-0.8, 0.8) : rand(-5, 5)), heli.y + (hitIt ? 0 : rand(-3, 3)), heli.z + (hitIt ? rand(-0.8, 0.8) : rand(-5, 5)));
-      const m = box(scene, 0.07, 0.07, Math.hypot(to.x - ox, to.y - 1.35, to.z - oz), glow(0xffe08a), (ox + to.x) / 2, (1.35 + to.y) / 2, (oz + to.z) / 2);
+      const m = box(scene, 0.07, 0.07, Math.hypot(to.x - ox, to.y - oy, to.z - oz), glow(0xffe08a), (ox + to.x) / 2, (oy + to.y) / 2, (oz + to.z) / 2);
       m.lookAt(to);
       tracers.push({ m, t: 0 });
       if (hitIt) { heli.hp -= W.dmg; puff(to.x, to.y, to.z, 1, 0.8, 0.3, rand(1, 4), 0.2); }
     }
-    puff(ox, 1.4, oz, 1, 0.75, 0.2, 0.5, 0.06);
+    puff(ox, oy + 0.05, oz, 1, 0.75, 0.2, 0.5, 0.06);
     { const [snd, vol, rate] = GUN_SOUND[w.type]; play(snd, vol, rate * rand(0.96, 1.04)); }
     game.shake = Math.max(game.shake, W.pellets > 1 ? 0.25 : 0.07);
   } else
@@ -4092,7 +4093,8 @@ function shoot() {
     m.children[1].rotation.x = Math.PI / 2;
     mesh(m, BALL, glow(0xffb040), 0, 0, -0.85).scale.setScalar(0.3);
     scene.add(m);
-    rockets.push({ m, x: ox, z: oz, h: aim, t: 0, at: lock && lock.kind === 'heli' ? heli : null });
+    m.rotation.order = 'YXZ';
+    rockets.push({ m, x: ox, z: oz, y: oy, h: aim, t: 0, at: lock && lock.kind === 'heli' ? heli : null, fall: high ? (oy - 1.4) * 52 / Math.max(10, lock ? Math.hypot(lock.x - ox, lock.z - oz) : 32) : 0 });      // fired from the air it comes down on what it was aimed at
     play('rocket', 0.8, 1);
     game.shake = Math.max(game.shake, 0.3);
   } else {
@@ -4103,7 +4105,7 @@ function shoot() {
         const x = ox + dx * d, z = oz + dz * d;
         const car = cars.find((c) => c !== player.car && !c.wreck && Math.hypot(c.x - x, c.z - z) < 2.0);
         const man = car ? null : people.find((o) => !o.dead && Math.hypot(o.x - x, o.z - z) < 0.9);
-        const wall = !car && !man && colliders.some((b) => x > b.x0 && x < b.x1 && z > b.z0 && z < b.z1);
+        const wall = !car && !man && !(high && d < 12) && colliders.some((b) => x > b.x0 && x < b.x1 && z > b.z0 && z < b.z1);
         const pm = pumps.find((p) => !p.dead && Math.hypot(p.x - x, p.z - z) < 1.2);
         if (pm) { hitPump(pm, W.dmg); len = d; break; }
         if (!car && !man && !wall) continue;
@@ -4113,11 +4115,11 @@ function shoot() {
         len = d;
         break;
       }
-      const m = box(scene, 0.07, 0.07, len, glow(0xffe08a), ox + dx * len / 2, 1.35, oz + dz * len / 2);
-      m.rotation.y = ang;
+      const ey = high ? 1.2 : oy, m = box(scene, 0.07, 0.07, Math.hypot(len, oy - ey), glow(0xffe08a), ox + dx * len / 2, (oy + ey) / 2, oz + dz * len / 2);
+      if (high) m.lookAt(ox + dx * len, ey, oz + dz * len); else m.rotation.y = ang;
       tracers.push({ m, t: 0 });
     }
-    puff(ox, 1.4, oz, 1, 0.75, 0.2, 0.5, 0.06);                                        // muzzle flash
+    puff(ox, oy + 0.05, oz, 1, 0.75, 0.2, 0.5, 0.06);                                        // muzzle flash
     { const [snd, vol, rate] = GUN_SOUND[w.type]; play(snd, vol, rate * rand(0.96, 1.04)); }
     game.shake = Math.max(game.shake, W.pellets > 1 ? 0.25 : 0.07);
   }
@@ -4296,7 +4298,7 @@ function updateWeapons(dt, playing) {
     p.t += dt;
     p.crate.position.y = 1.5 + Math.sin(p.t * 2.5) * 0.2;
     p.crate.rotation.y = p.t * 1.5;
-    if (playing && !player.anim && Math.hypot(p.x - player.x, p.z - player.z) < 3.2) {
+    if (playing && !player.anim && Math.hypot(p.x - player.x, p.z - player.z) < (player.car && player.car.sleigh ? 6 : 3.2)) {
       const w = WEAPONS[p.type];
       let have = player.arsenal.find((a) => a.type === p.type);            // every gun picked up is kept; the same gun tops up its ammunition
       if (have) have.ammo += w.ammo; else { have = { type: p.type, ammo: w.ammo, cd: 0 }; player.arsenal.push(have); }
@@ -4322,14 +4324,15 @@ function updateWeapons(dt, playing) {
     const up = r.at && !r.at.dead ? r.at : null;                // fired at the helicopter: climbs towards it
     if (up) r.h = Math.atan2(up.x - r.x, up.z - r.z);
     r.x += Math.sin(r.h) * 52 * dt; r.z += Math.cos(r.h) * 52 * dt;
-    r.y = up ? Math.min(up.y, (r.y || 1.4) + 30 * dt) : 1.4;
+    r.y = up ? Math.min(up.y, (r.y || 1.4) + 30 * dt) : Math.max(1.4, (r.y || 1.4) - (r.fall || 0) * dt);
     r.m.position.set(r.x, r.y, r.z);
     if (up && Math.hypot(up.x - r.x, up.z - r.z) < 5) { up.hp -= 40; explode(r.x, r.z); scene.remove(r.m); rockets.splice(i, 1); continue; }
-    r.m.rotation.y = r.h;
-    puff(r.x, 1.4, r.z, 0.35, 0.35, 0.35, 0.5, 0.5);                       // smoke trail
+    r.m.rotation.y = r.h; r.m.rotation.x = r.y > 1.5 && r.fall ? Math.atan2(r.fall, 52) : 0;
+    puff(r.x, r.y, r.z, 0.35, 0.35, 0.35, 0.5, 0.5);                       // smoke trail
     const car = cars.find((c) => c !== player.car && !c.wreck && Math.hypot(c.x - r.x, c.z - r.z) < 2.3);
     const man = peds.concat(victims, officers).some((o) => !o.dead && Math.hypot(o.x - r.x, o.z - r.z) < 1.2);
     const wall = colliders.some((b) => r.x > b.x0 && r.x < b.x1 && r.z > b.z0 && r.z < b.z1);
+    if (r.y > 3.2 && r.t < 4) continue;                                    // still up in the air: nothing down there to hit yet
     if (!car && !man && !wall && r.t < 2) continue;
     if (car) addDamage(car, 10);
     if (heli && !heli.dead && Math.hypot(heli.x - r.x, heli.z - r.z) < 9) heli.hp -= 30;
