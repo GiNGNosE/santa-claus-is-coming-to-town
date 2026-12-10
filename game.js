@@ -2366,11 +2366,26 @@ function turboTick(c, dt, want) {
 const CAR_R = 1.9;
 const CAR_W = 1.1;          // half the width of a car, with a little clearance
 // a helicopter Santa can fly (a cheat): it sits in the car list so getting in and out, the camera and the radio all work, but it moves by its own rules
+// the highest roof under a point, if there is one
+function roofUnder(x, z) {
+  let best = null;
+  for (const o of roofs) {
+    if (Math.abs(x - o.x) > o.w / 2 || Math.abs(z - o.z) > o.d / 2) continue;
+    const y = roofAt(o, x, z);
+    if (y !== null && (!best || y > best.y)) best = { o, y };
+  }
+  return best;
+}
 function heliFly(c, dt, thr, steer) {
   const on = c === player.car && !c.wreck, up = on && !c.landing;
-  c.alt += ((up ? 22 : 0) - c.alt) * Math.min(1, dt * (up ? 0.9 : 1.4));
-  if (!up && c.alt < 0.06) c.alt = 0;
-  const air = c.alt > 1, fx = Math.sin(c.h), fz = Math.cos(c.h), lx = Math.cos(c.h), lz = -Math.sin(c.h);
+  if (on && (c.landing || c.alt < 14)) {      // coming down, or low: whatever roof is underneath is where it sets down (one that stands higher than it flies is a wall)
+    const u = roofUnder(c.x, c.z), ok = u && u.y <= c.alt + 1;
+    c.floor = ok ? u.y : 0; c.roofOn = ok ? u.o : null;
+  }
+  const fl = c.floor || 0;
+  c.alt += ((up ? 22 : fl) - c.alt) * Math.min(1, dt * (up ? 0.9 : 1.4));
+  if (!up && c.alt < fl + 0.06) c.alt = fl;
+  const air = c.alt > fl + 1, fx = Math.sin(c.h), fz = Math.cos(c.h), lx = Math.cos(c.h), lz = -Math.sin(c.h);
   let vf = c.vx * fx + c.vz * fz, vl = c.vx * lx + c.vz * lz;
   if (air && on) {
     const tb = !!c.sleigh && keys.turbo && thr > 0, lim = tb ? 58 : 32;      // the sleigh has a turbo as well: Shift, for as long as it is held
@@ -2386,13 +2401,16 @@ function heliFly(c, dt, thr, steer) {
   vf *= Math.exp(-(air ? 0.6 : 5) * dt); vl *= Math.exp(-2 * dt);
   c.vx = fx * vf + lx * vl; c.vz = fz * vf + lz * vl;
   c.x = clamp(c.x + c.vx * dt, -HALF - 25, HALF + 25); c.z = clamp(c.z + c.vz * dt, -HALF - 25, HALF + 25);
-  if (c.alt < 9) resolve(c, CAR_R);                      // low down, walls push it aside; higher it clears the roofs
+  if (c.alt < 9 && !fl) resolve(c, CAR_R);                      // low down, walls push it aside; higher it clears the roofs
   c.spin = (c.spin || 0) + dt * (on || air ? 24 : 0);
   if (c.rotor) { c.rotor.rotation.y = c.spin; c.tail.rotation.x = c.spin * 1.3; }
   if (c.mixers) for (const m of c.mixers) m.update(dt * (on || air ? 1.6 : 0.4));
   c.body.rotation.x = clamp(vf * 0.012, -0.2, 0.32) * (air ? 1 : 0); c.body.rotation.z = air && on ? -steer * 0.22 : 0;
   c.mesh.position.set(c.x, c.alt, c.z); c.mesh.rotation.y = c.h;
-  if (on && c.landing && c.alt < 0.4) { c.landing = false; use(); }      // touched down: he climbs out
+  if (on && c.landing && c.alt < fl + 0.4) {
+    if (c.damage > 0 && pumps.some((q) => !q.dead && Math.hypot(q.x - c.x, q.z - c.z) < 9)) c.hold = true;      // set down at the pumps with damage to mend: he stays aboard while it is seen to
+    else if (!c.hold) { c.landing = false; use(); }
+  }      // touched down: he climbs out
 }
 // ---------- sliding tyres: black marks on the road, smoke off the rear wheels, and (for his own car) the howl ----------
 const SKID_N = 1400, skidPos = new Float32Array(SKID_N * 18), skidGeo = new THREE.BufferGeometry();
@@ -2637,7 +2655,7 @@ function updateVictims(dt) {
 function nearestCar() {
   let best = null, bd = 5.2;
   for (const c of cars) {
-    if (c.wreck || (c.tank && !c.cheat) || (c.y > 1) !== !!(player.roof && player.y > 1)) continue;      // only cars on the level he is standing on
+    if (c.wreck || (c.tank && !c.cheat) || (c.y > 1 || (c.heli && c.floor > 1 && c.alt > 1)) !== !!(player.roof && player.y > 1)) continue;      // only cars on the level he is standing on
     const d = Math.hypot(c.x - player.x, c.z - player.z);
     if (d < bd) { bd = d; best = c; }
   }
@@ -2650,7 +2668,8 @@ function use() {
     if (c) { player.car = c; player.roof = null; player.y = 0; c.stolen = true; c.doorA = 0; sfx.doorShut(); }
     return;
   }
-  if (player.car && player.car.heli && player.car.alt > 0.6) { player.car.landing = !player.car.landing; return; }      // in the air: E brings it down (or cancels the landing), and he gets out once it has touched down
+  if (player.car && player.car.heli && player.car.hold) { player.car.hold = false; player.car.landing = false; return; }      // sitting at the pumps: E takes it up again
+  if (player.car && player.car.heli && player.car.alt > (player.car.floor || 0) + 0.6) { player.car.landing = !player.car.landing; return; }      // in the air: E brings it down (or cancels the landing), and he gets out once it has touched down
   if (player.car && player.car.y > 0.8 && (player.car.vy || !player.car.roofOn)) return;      // in the air: no getting out
   if (player.car) {
     const c = player.car;
@@ -2658,7 +2677,11 @@ function use() {
     if (c.sport && !c.wreck && !(c.fuse > 0) && wantedLevel() < 2) santaLine('revOut', 0.3);
     const p = carPoint(c, -2.4, c.S.seatZ - 0.4);
     player.x = p.x; player.z = p.z; player.h = c.h;
-    if (c.y > 0.8) {                    // on the school roof: he steps out onto it
+    if (c.heli && c.floor > 1 && c.roofOn) {      // set down on a roof: he steps out onto that roof
+      const o = c.roofOn, onIt = roofAt(o, p.x, p.z) !== null;
+      if (!onIt) { player.x = c.x; player.z = c.z; }
+      player.roof = o; player.y = roofAt(o, player.x, player.z) ?? c.floor; player.rx = player.x; player.rz = player.z;
+    } else if (c.y > 0.8) {                    // on the school roof: he steps out onto it
       const o = c.roofOn;                // whichever roof the car came down on
       player.x = clamp(p.x, o.x - o.w / 2 + 0.8, o.x + o.w / 2 - 0.8); player.z = clamp(p.z, o.z - o.d / 2 + 0.8, o.z + o.d / 2 - 0.8);
       player.roof = o; player.y = c.y; player.rx = player.x; player.rz = player.z;
@@ -3804,7 +3827,7 @@ function pumpRepair(dt) {
     if (k !== q.k) { q.k = k; for (const m of q.mats) { m.opacity = k; m.depthWrite = k > 0.95; } }
   }
   if (repairDone > 0) { repairDone -= dt; if (repairDone <= 0) el.className = ''; }
-  const at = game.mode === 'play' && c && !c.wreck && !(c.fuse > 0) && c.damage > 0 && pumps.some((q) => !q.dead && Math.hypot(q.x - c.x, q.z - c.z) < 9);
+  const at = game.mode === 'play' && c && !c.wreck && !(c.fuse > 0) && c.damage > 0 && !(c.heli && c.alt > (c.floor || 0) + 1.5) && pumps.some((q) => !q.dead && Math.hypot(q.x - c.x, q.z - c.z) < 9);      // a thing that flies has to be set down first
   if (!at) { repairT = 0; if (!(repairDone > 0)) el.className = ''; return; }
   repairDone = 0;
   const bar = (MAX_DAMAGE - c.damage) / MAX_DAMAGE;
@@ -4219,7 +4242,7 @@ function sniperPickup(dt, playing) {
   const w = WEAPONS.sniper;
   let have = player.arsenal.find((a) => a.type === 'sniper');
   if (have) have.ammo += w.ammo; else { have = { type: 'sniper', ammo: w.ammo, cd: 0 }; player.arsenal.push(have); }
-  player.weapon = have;
+  if (!game.infAmmo || !player.weapon) player.weapon = have;      // with nothing running dry, what he picks up does not take the gun out of his hand
   fireworks(b.x, b.y + 3, b.z); play('pickup', 0.9); pop('weapon');
   toast(w.name, 'good');
   const t = $('teaser'); t.classList.remove('on'); void t.offsetWidth; t.classList.add('on');      // and word of what is coming
@@ -4303,7 +4326,7 @@ function updateWeapons(dt, playing) {
       const w = WEAPONS[p.type];
       let have = player.arsenal.find((a) => a.type === p.type);            // every gun picked up is kept; the same gun tops up its ammunition
       if (have) have.ammo += w.ammo; else { have = { type: p.type, ammo: w.ammo, cd: 0 }; player.arsenal.push(have); }
-      player.weapon = have;
+      if (!game.infAmmo || !player.weapon) player.weapon = have;      // with nothing running dry, what he picks up does not take the gun out of his hand
       ringFx(player.x, player.y + 0.15, player.z, w.color, 5); ringFx(player.x, player.y + 0.15, player.z, 0xffffff, 3);       // a flash round Santa and a click as he takes it
       for (let k = 0; k < 14; k++) puff(player.x + rand(-0.8, 0.8), player.y + rand(0.4, 1.8), player.z + rand(-0.8, 0.8), 1, 0.85, 0.4, rand(2, 6), 0.45);
       play('pickup', 0.9); pop('weapon'); if (w.rocket) santaLine('rpg', 0.4); else if (Math.random() < 0.3) { if (!(SANTA2['w_' + p.type] && Math.random() < 0.2 && santaLine('w_' + p.type, 1))) santaSays('gun', 1); }      // the line about this very gun is one among the gun lines, no likelier than the rest
@@ -4431,7 +4454,7 @@ function updateTown(dt) {
         const w = WEAPONS[c.type];
         let have = player.arsenal.find((a) => a.type === c.type);
         if (have) have.ammo += w.ammo; else { have = { type: c.type, ammo: w.ammo, cd: 0 }; player.arsenal.push(have); }
-        player.weapon = have;
+        if (!game.infAmmo || !player.weapon) player.weapon = have;      // with nothing running dry, what he picks up does not take the gun out of his hand
         ringFx(player.x, player.y + 0.15, player.z, w.color, 5);
         play('pickup', 0.9); pop('weapon'); toast(w.name, 'good');
         if (w.rocket) santaLine('rpg', 0.4); else santaSays('gun', 1);
